@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CATALOG, MATERIALS } from "./catalog";
@@ -39,6 +40,14 @@ type Props = {
   onModeChange: (m: "orbit" | "walk") => void;
   apiRef: MutableRefObject<SceneAPI | null>;
   presentation?: boolean;
+  customItems?: Array<{
+    id: string;
+    width: number;
+    depth: number;
+    height: number;
+    color: string;
+    glbDataUrl: string;
+  }>;
 };
 
 export default function Scene3D(props: Props) {
@@ -501,6 +510,47 @@ export default function Scene3D(props: Props) {
     scene.add(content);
     let outlines = new THREE.Group();
     scene.add(outlines);
+    const customLoaded = new Map<string, THREE.Group>();
+    let mounted = true;
+    function loadCustomGLB(item: {
+      id: string;
+      width: number;
+      depth: number;
+      height: number;
+      glbDataUrl: string;
+    }) {
+      const base64 = item.glbDataUrl.split(",")[1];
+      if (!base64) return;
+      const binary = atob(base64);
+      const array = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++)
+        array[i] = binary.charCodeAt(i);
+      new GLTFLoader().parse(array.buffer, "", (gltf) => {
+        if (!mounted) return;
+        const g = gltf.scene;
+        const box3 = new THREE.Box3().setFromObject(g);
+        const sz = new THREE.Vector3();
+        box3.getSize(sz);
+        if (sz.x > 0 && sz.y > 0 && sz.z > 0) {
+          g.scale.set(
+            item.width / sz.x,
+            item.height / sz.y,
+            item.depth / sz.z,
+          );
+          g.updateMatrixWorld(true);
+          const box3b = new THREE.Box3().setFromObject(g);
+          g.position.y = -box3b.min.y;
+        }
+        g.traverse((o) => {
+          if (o instanceof THREE.Mesh) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+          }
+        });
+        customLoaded.set(item.id, g);
+        rebuild();
+      });
+    }
     let editMs = 0,
       frameTimes: number[] = [],
       last = performance.now(),
@@ -661,9 +711,43 @@ export default function Scene3D(props: Props) {
         content.add(g);
       }
       for (const catalogId of new Set(d.furniture.map((f) => f.catalogId))) {
-        const c = CATALOG.find((c) => c.id === catalogId)!,
-          items = d.furniture.filter((f) => f.catalogId === catalogId),
-          source = template(catalogId);
+        const items = d.furniture.filter((f) => f.catalogId === catalogId);
+        const customItem = current.current.customItems?.find(
+          (ci) => ci.id === catalogId,
+        );
+        if (customItem) {
+          const loaded = customLoaded.get(catalogId);
+          if (!loaded) loadCustomGLB(customItem);
+          for (const f of items) {
+            const g = new THREE.Group();
+            if (loaded) {
+              g.add(loaded.clone(true));
+            } else {
+              const s = furnitureSize(f);
+              const mesh = new THREE.Mesh(
+                geom(
+                  `cbox-${s.width}-${s.height}-${s.depth}`,
+                  () => new THREE.BoxGeometry(s.width, s.height, s.depth),
+                ),
+                mat(customItem.color || "#b89c75"),
+              );
+              mesh.position.y = s.height / 2;
+              mesh.castShadow = true;
+              mesh.receiveShadow = true;
+              g.add(mesh);
+            }
+            g.position.set(f.x, 0.012, f.y);
+            g.rotation.y = (-f.rotation * Math.PI) / 180;
+            g.traverse((o) => {
+              o.userData.entityId = f.id;
+            });
+            content.add(g);
+          }
+          continue;
+        }
+        const c = CATALOG.find((c) => c.id === catalogId);
+        if (!c) continue;
+        const source = template(catalogId);
         for (const part of source.children) {
           const mesh = part as THREE.Mesh,
             instances = new THREE.InstancedMesh(
@@ -1071,6 +1155,7 @@ export default function Scene3D(props: Props) {
     reset();
     animate();
     return () => {
+      mounted = false;
       cancelAnimationFrame(raf);
       resize.disconnect();
       controls.dispose();
@@ -1099,6 +1184,9 @@ export default function Scene3D(props: Props) {
   useEffect(() => {
     engine.current?.rebuild();
   }, [props.design]);
+  useEffect(() => {
+    engine.current?.rebuild();
+  }, [props.customItems]);
   useEffect(() => {
     engine.current?.select();
   }, [props.selectedIds, props.presentation]);

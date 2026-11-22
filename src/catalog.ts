@@ -187,6 +187,22 @@ export const CATALOG: CatalogItem[] = [
     description: "Solid oak / softened edges",
   },
 ];
+export type CustomCatalogItem = CatalogItem & { glbDataUrl: string };
+
+export const CUSTOM_CATALOG: CatalogItem[] = [];
+
+export function loadCustomCatalog(): CustomCatalogItem[] {
+  try {
+    const saved = localStorage.getItem("forma-custom-catalog");
+    if (saved) return JSON.parse(saved);
+  } catch { /* ignore */ }
+  return [];
+}
+
+export function saveCustomCatalog(items: CustomCatalogItem[]): void {
+  localStorage.setItem("forma-custom-catalog", JSON.stringify(items));
+}
+
 export const MATERIALS = [
   {
     id: "oak",

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Focus, Minus, Plus } from "lucide-react";
-import { CATALOG } from "./catalog";
+import { CATALOG, CUSTOM_CATALOG } from "./catalog";
 import {
   addWall,
   checked,
@@ -743,7 +743,7 @@ export default function Plan(p: Props) {
           );
         })}
         {p.design.furniture.map((f) => {
-          const c = CATALOG.find((c) => c.id === f.catalogId)!,
+          const c = [...CATALOG, ...CUSTOM_CATALOG].find((c) => c.id === f.catalogId),
             s = furnitureSize(f),
             selected = p.selectedIds.includes(f.id),
             warning = p.warnings.find(
@@ -774,7 +774,7 @@ export default function Plan(p: Props) {
                 <>
                   <circle
                     r={s.width / 2}
-                    fill={id === "plant" ? "#9aa886" : c.color}
+                    fill={id === "plant" ? "#9aa886" : c?.color ?? "#b89c75"}
                     fillOpacity=".45"
                     stroke={stroke}
                     strokeWidth=".024"
@@ -808,7 +808,7 @@ export default function Plan(p: Props) {
                     width={s.width}
                     height={s.depth}
                     rx={["chair", "lounge"].includes(id) ? ".09" : ".025"}
-                    fill={c.color}
+                    fill={c?.color ?? "#b89c75"}
                     fillOpacity=".5"
                     stroke={stroke}
                     strokeWidth=".024"
@@ -820,7 +820,7 @@ export default function Plan(p: Props) {
                       width={s.width - 0.03}
                       height={s.depth * 0.18}
                       rx=".03"
-                      fill={c.color}
+                      fill={c?.color ?? "#b89c75"}
                       stroke={stroke}
                       strokeWidth=".015"
                     />
@@ -933,14 +933,14 @@ export default function Plan(p: Props) {
               <rect
                 x={
                   cursor.x -
-                  (CATALOG.find((c) => c.id === p.placeId)?.width || 1) / 2
+                  ([...CATALOG, ...CUSTOM_CATALOG].find((c) => c.id === p.placeId)?.width || 1) / 2
                 }
                 y={
                   cursor.y -
-                  (CATALOG.find((c) => c.id === p.placeId)?.depth || 1) / 2
+                  ([...CATALOG, ...CUSTOM_CATALOG].find((c) => c.id === p.placeId)?.depth || 1) / 2
                 }
-                width={CATALOG.find((c) => c.id === p.placeId)?.width || 1}
-                height={CATALOG.find((c) => c.id === p.placeId)?.depth || 1}
+                width={[...CATALOG, ...CUSTOM_CATALOG].find((c) => c.id === p.placeId)?.width || 1}
+                height={[...CATALOG, ...CUSTOM_CATALOG].find((c) => c.id === p.placeId)?.depth || 1}
                 fill="#cf9a61"
                 opacity=".3"
               />

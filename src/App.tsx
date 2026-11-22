@@ -39,7 +39,14 @@ import {
 } from "lucide-react";
 import Plan, { ItemGlyph, type Tool } from "./Plan";
 import Scene3D, { type SceneAPI } from "./Scene3D";
-import { CATALOG, MATERIALS } from "./catalog";
+import {
+  CATALOG,
+  CUSTOM_CATALOG,
+  MATERIALS,
+  type CustomCatalogItem,
+  loadCustomCatalog,
+  saveCustomCatalog,
+} from "./catalog";
 import { createExample, createStressDesign } from "./examples";
 import {
   checked,
@@ -210,10 +217,31 @@ export default function App() {
     [hint, setHint] = useState(() => !localStorage.getItem("forma-onboarded")),
     [mobileLibrary, setMobileLibrary] = useState(false),
     [saved, setSaved] = useState(true);
+  const [customCatalog, setCustomCatalog] = useState<CustomCatalogItem[]>(
+    () => {
+      const items = loadCustomCatalog();
+      CUSTOM_CATALOG.length = 0;
+      CUSTOM_CATALOG.push(...items);
+      return items;
+    },
+  );
+  const [glbUpload, setGlbUpload] = useState<{
+    glbDataUrl: string;
+    name: string;
+    category: string;
+    width: string;
+    depth: string;
+    height: string;
+    price: string;
+    color: string;
+  } | null>(null);
   const scene = useRef<SceneAPI | null>(null),
     importInput = useRef<HTMLInputElement>(null),
+    glbInput = useRef<HTMLInputElement>(null),
     stateRef = useRef({ history, design, selected, walk });
   stateRef.current = { history, design, selected, walk };
+  const findItem = (id: string) =>
+    CATALOG.find((c) => c.id === id) || customCatalog.find((c) => c.id === id);
   const q = quantities(design),
     warnings = collisionWarnings(design),
     conflicts = warnings.filter((w) => w.kind !== "contact"),
@@ -385,6 +413,10 @@ export default function App() {
       }
     });
   }
+  useEffect(() => {
+    CUSTOM_CATALOG.length = 0;
+    CUSTOM_CATALOG.push(...customCatalog);
+  }, [customCatalog]);
   useEffect(() => {
     setSaved(false);
     const t = setTimeout(() => {
@@ -567,6 +599,34 @@ export default function App() {
     <div
       className={`app ${presentation ? "is-presenting" : ""} ${mobileLibrary ? "library-open" : ""} ${selected.length ? "has-selection" : ""}`}
     >
+      <input
+        ref={glbInput}
+        type="file"
+        accept=".glb"
+        hidden
+        aria-label="Upload GLB object"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          const buffer = await f.arrayBuffer();
+          const bytes = new Uint8Array(buffer);
+          let binary = "";
+          for (let i = 0; i < bytes.length; i += 8192)
+            binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+          const dataUrl = `data:model/gltf-binary;base64,${btoa(binary)}`;
+          setGlbUpload({
+            glbDataUrl: dataUrl,
+            name: f.name.replace(/\.glb$/i, ""),
+            category: "Custom",
+            width: "1",
+            depth: "1",
+            height: "1",
+            price: "0",
+            color: "#b89c75",
+          });
+          e.target.value = "";
+        }}
+      />
       <input
         ref={importInput}
         type="file"
@@ -781,7 +841,9 @@ export default function App() {
                     <span className="eyebrow">THE CONSIDERED COLLECTION</span>
                     <h2>Make it your space.</h2>
                   </div>
-                  <span className="count-badge">{CATALOG.length}</span>
+                  <span className="count-badge">
+                    {CATALOG.length + customCatalog.length}
+                  </span>
                 </div>
                 <label className="search">
                   <Search size={15} />
@@ -802,6 +864,9 @@ export default function App() {
                     "Displays",
                     "Partitions",
                     "Decor",
+                    ...(customCatalog.some((c) => c.category === "Custom")
+                      ? ["Custom"]
+                      : []),
                   ].map((c) => (
                     <button
                       className={category === c ? "active" : ""}
@@ -813,35 +878,71 @@ export default function App() {
                   ))}
                 </div>
                 <div className="catalog-grid">
-                  {CATALOG.filter(
-                    (c) =>
-                      (category === "All" || category === c.category) &&
-                      c.name.toLowerCase().includes(search.toLowerCase()),
-                  ).map((c) => (
-                    <button
-                      className={`catalog-card ${tool === "furniture" && placeId === c.id ? "placing" : ""}`}
-                      key={c.id}
-                      title={`${c.description}. ${c.width} × ${c.depth} × ${c.height} m. Click then place in plan.`}
-                      onClick={() => {
-                        setPlaceId(c.id);
-                        setTool("furniture");
-                        if (view === "3d") setView("split");
-                        setMobileLibrary(false);
-                      }}
-                    >
-                      <div className="catalog-image">
-                        <ItemGlyph id={c.id} color={c.color} />
-                        <span className="add-object">
-                          <Plus size={13} />
-                        </span>
-                      </div>
-                      <span className="catalog-name">{c.name}</span>
-                      <span className="catalog-meta">
-                        {c.category}
-                        <b>{currency(c.price)}</b>
-                      </span>
-                    </button>
-                  ))}
+                  {[...CATALOG, ...customCatalog]
+                    .filter(
+                      (c) =>
+                        (category === "All" || category === c.category) &&
+                        c.name.toLowerCase().includes(search.toLowerCase()),
+                    )
+                    .map((c) => {
+                      const isCustom = "glbDataUrl" in c;
+                      return (
+                        <button
+                          className={`catalog-card ${tool === "furniture" && placeId === c.id ? "placing" : ""}`}
+                          key={c.id}
+                          title={`${c.description ?? "Custom object"}. ${c.width} × ${c.depth} × ${c.height} m. Click then place in plan.`}
+                          onClick={() => {
+                            setPlaceId(c.id);
+                            setTool("furniture");
+                            if (view === "3d") setView("split");
+                            setMobileLibrary(false);
+                          }}
+                        >
+                          <div className="catalog-image">
+                            <ItemGlyph id={c.id} color={c.color} />
+                            <span className="add-object">
+                              <Plus size={13} />
+                            </span>
+                            {isCustom && (
+                              <button
+                                className="catalog-delete-btn"
+                                title="Remove custom object"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const next = customCatalog.filter(
+                                    (x) => x.id !== c.id,
+                                  );
+                                  setCustomCatalog(next);
+                                  try {
+                                    saveCustomCatalog(next);
+                                  } catch { /* ignore */ }
+                                  if (placeId === c.id) setPlaceId("bistro");
+                                }}
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            )}
+                          </div>
+                          <span className="catalog-name">{c.name}</span>
+                          <span className="catalog-meta">
+                            {c.category}
+                            <b>{currency(c.price)}</b>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  <button
+                    className="catalog-card catalog-upload-card"
+                    title="Upload a GLB object from Blender"
+                    onClick={() => glbInput.current?.click()}
+                  >
+                    <div className="catalog-image catalog-upload-image">
+                      <Upload size={22} />
+                      <span>Upload .glb</span>
+                    </div>
+                    <span className="catalog-name">Add custom object</span>
+                    <span className="catalog-meta">Your Blender model</span>
+                  </button>
                 </div>
                 <p className="catalog-note">
                   <MousePointer2 size={12} /> Pick an object, then click in your
@@ -1031,6 +1132,7 @@ export default function App() {
                   onModeChange={setWalk}
                   apiRef={scene}
                   presentation={presentation}
+                  customItems={customCatalog}
                 />
                 <div className="scene-top-actions">
                   <button
@@ -1307,31 +1409,20 @@ export default function App() {
             ) : selectedFurniture ? (
               <>
                 <span className="eyebrow">
-                  {CATALOG.find(
-                    (c) => c.id === selectedFurniture.catalogId,
-                  )!.category.toUpperCase()}{" "}
+                  {(findItem(selectedFurniture.catalogId)?.category ?? "Custom").toUpperCase()}{" "}
                   / OBJECT
                 </span>
                 <div className="inspector-object-preview">
                   <ItemGlyph
                     id={selectedFurniture.catalogId}
-                    color={
-                      CATALOG.find((c) => c.id === selectedFurniture.catalogId)!
-                        .color
-                    }
+                    color={findItem(selectedFurniture.catalogId)?.color ?? "#b89c75"}
                   />
                 </div>
                 <h2>
-                  {
-                    CATALOG.find((c) => c.id === selectedFurniture.catalogId)!
-                      .name
-                  }
+                  {findItem(selectedFurniture.catalogId)?.name ?? selectedFurniture.catalogId}
                 </h2>
                 <p className="muted">
-                  {
-                    CATALOG.find((c) => c.id === selectedFurniture.catalogId)!
-                      .description
-                  }
+                  {findItem(selectedFurniture.catalogId)?.description ?? "Custom Blender object"}
                 </p>
                 <div className="section-label">POSITION & DIMENSIONS</div>
                 <div className="field-pair">
@@ -1417,8 +1508,7 @@ export default function App() {
                   unit="USD"
                   value={
                     (selectedFurniture.unitPrice ??
-                      CATALOG.find((c) => c.id === selectedFurniture.catalogId)!
-                        .price) / 100
+                      findItem(selectedFurniture.catalogId)?.price ?? 0) / 100
                   }
                   onChange={(v) =>
                     edit(
@@ -1824,6 +1914,173 @@ export default function App() {
           <button onClick={() => setNotice("")}>
             <X size={15} />
           </button>
+        </div>
+      )}
+      {glbUpload && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setGlbUpload(null);
+          }}
+        >
+          <section
+            className="modal modal-upload"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Add custom object"
+          >
+            <button
+              className="modal-close"
+              onClick={() => setGlbUpload(null)}
+              aria-label="Close"
+            >
+              <X size={20} />
+            </button>
+            <span className="eyebrow">CUSTOM OBJECT / GLB</span>
+            <h1>Add to your collection.</h1>
+            <p className="modal-intro">
+              Set the dimensions to match your Blender export. Width × Depth ×
+              Height in meters.
+            </p>
+            <div className="upload-form">
+              <label className="text-field">
+                Name
+                <input
+                  value={glbUpload.name}
+                  onChange={(e) =>
+                    setGlbUpload({ ...glbUpload, name: e.target.value })
+                  }
+                />
+              </label>
+              <label className="select-field">
+                Category
+                <select
+                  value={glbUpload.category}
+                  onChange={(e) =>
+                    setGlbUpload({ ...glbUpload, category: e.target.value })
+                  }
+                >
+                  {[
+                    "Seating",
+                    "Tables",
+                    "Counters",
+                    "Displays",
+                    "Partitions",
+                    "Decor",
+                    "Custom",
+                  ].map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="field-pair">
+                <label className="number-field">
+                  <span>Width</span>
+                  <div>
+                    <input
+                      type="number"
+                      value={glbUpload.width}
+                      min="0.1"
+                      step="0.01"
+                      onChange={(e) =>
+                        setGlbUpload({ ...glbUpload, width: e.target.value })
+                      }
+                    />
+                    <small>m</small>
+                  </div>
+                </label>
+                <label className="number-field">
+                  <span>Depth</span>
+                  <div>
+                    <input
+                      type="number"
+                      value={glbUpload.depth}
+                      min="0.1"
+                      step="0.01"
+                      onChange={(e) =>
+                        setGlbUpload({ ...glbUpload, depth: e.target.value })
+                      }
+                    />
+                    <small>m</small>
+                  </div>
+                </label>
+              </div>
+              <label className="number-field">
+                <span>Height</span>
+                <div>
+                  <input
+                    type="number"
+                    value={glbUpload.height}
+                    min="0.01"
+                    step="0.01"
+                    onChange={(e) =>
+                      setGlbUpload({ ...glbUpload, height: e.target.value })
+                    }
+                  />
+                  <small>m</small>
+                </div>
+              </label>
+              <label className="number-field">
+                <span>Price</span>
+                <div>
+                  <input
+                    type="number"
+                    value={glbUpload.price}
+                    min="0"
+                    step="1"
+                    onChange={(e) =>
+                      setGlbUpload({ ...glbUpload, price: e.target.value })
+                    }
+                  />
+                  <small>USD</small>
+                </div>
+              </label>
+              <label className="color-field">
+                Accent color
+                <input
+                  type="color"
+                  value={glbUpload.color}
+                  onChange={(e) =>
+                    setGlbUpload({ ...glbUpload, color: e.target.value })
+                  }
+                />
+              </label>
+            </div>
+            <button
+              className="primary"
+              onClick={() => {
+                const item: CustomCatalogItem = {
+                  id: uid("custom"),
+                  name: glbUpload.name.trim() || "Custom object",
+                  category: glbUpload.category,
+                  width: Math.max(0.1, Number(glbUpload.width) || 1),
+                  depth: Math.max(0.1, Number(glbUpload.depth) || 1),
+                  height: Math.max(0.01, Number(glbUpload.height) || 1),
+                  price: Math.round(
+                    Math.max(0, Number(glbUpload.price) || 0) * 100,
+                  ),
+                  color: glbUpload.color || "#b89c75",
+                  description: "Custom Blender object",
+                  glbDataUrl: glbUpload.glbDataUrl,
+                };
+                const next = [...customCatalog, item];
+                setCustomCatalog(next);
+                try {
+                  saveCustomCatalog(next);
+                } catch {
+                  notify(
+                    "Storage full. Object added for this session but may not persist.",
+                  );
+                }
+                setGlbUpload(null);
+                notify(`"${item.name}" added to your collection.`);
+              }}
+            >
+              <Plus size={16} /> Add to collection
+            </button>
+          </section>
         </div>
       )}
       {modal && (

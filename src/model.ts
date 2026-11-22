@@ -1,5 +1,7 @@
 import polygonClipping from "polygon-clipping";
-import { CATALOG, MATERIALS } from "./catalog";
+import { CATALOG, CUSTOM_CATALOG, MATERIALS } from "./catalog";
+
+const allCatalog = () => [...CATALOG, ...CUSTOM_CATALOG];
 
 export type Vec2 = { x: number; y: number };
 export type Vertex = Vec2 & { id: string };
@@ -200,11 +202,11 @@ export function detectRooms(d: Design): Room[] {
   return rooms;
 }
 export function furnitureSize(f: Furniture) {
-  const c = CATALOG.find((c) => c.id === f.catalogId)!;
+  const c = allCatalog().find((c) => c.id === f.catalogId);
   return {
-    width: f.width ?? c.width,
-    depth: f.depth ?? c.depth,
-    height: f.height ?? c.height,
+    width: f.width ?? c?.width ?? 1,
+    depth: f.depth ?? c?.depth ?? 1,
+    height: f.height ?? c?.height ?? 1,
   };
 }
 export function footprint(f: Furniture, pad = 0): Vec2[] {
@@ -283,7 +285,7 @@ export function collisionWarnings(d: Design): Warning[] {
   const out: Warning[] = [];
   const fs = d.furniture.filter((f) => furnitureSize(f).height > 0.06);
   const name = (f: Furniture) =>
-    CATALOG.find((c) => c.id === f.catalogId)!.name;
+    allCatalog().find((c) => c.id === f.catalogId)?.name ?? "Custom object";
   for (let i = 0; i < fs.length; i++) {
     const f = fs[i],
       poly = footprint(f);
@@ -487,7 +489,7 @@ export function validateDesign(d: Design): string[] {
         );
   }
   for (const f of d.furniture) {
-    if (!CATALOG.some((c) => c.id === f.catalogId)) {
+    if (!allCatalog().some((c) => c.id === f.catalogId)) {
       errors.push("Unknown catalog item.");
       continue;
     }
@@ -837,10 +839,10 @@ export function quantities(d: Design) {
     total: number;
   }[] = [];
   for (const f of d.furniture) {
-    const c = CATALOG.find((c) => c.id === f.catalogId)!,
+    const c = allCatalog().find((c) => c.id === f.catalogId),
       size = furnitureSize(f),
-      unitPrice = f.unitPrice ?? c.price,
-      key = JSON.stringify([c.id, size, unitPrice]);
+      unitPrice = f.unitPrice ?? c?.price ?? 0,
+      key = JSON.stringify([f.catalogId, size, unitPrice]);
     const row = schedule.find((r) => r.key === key);
     if (row) {
       row.quantity++;
@@ -848,8 +850,8 @@ export function quantities(d: Design) {
     } else
       schedule.push({
         key,
-        catalogId: c.id,
-        name: c.name,
+        catalogId: f.catalogId,
+        name: c?.name ?? f.catalogId,
         quantity: 1,
         ...size,
         unitPrice,

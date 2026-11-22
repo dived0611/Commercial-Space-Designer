@@ -507,6 +507,64 @@ button.primary:hover {
   font-weight: 400;
   color: #828c72;
 }
+.catalog-upload-card {
+  grid-column: 1 / -1;
+}
+.catalog-upload-image {
+  aspect-ratio: 1 !important;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #7c8b6b;
+  border: 1.5px dashed #bec6b0 !important;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.catalog-upload-card:hover .catalog-upload-image {
+  background: #e7ecdd !important;
+  border-color: #a8b696 !important;
+  color: #4d6040;
+}
+.catalog-delete-btn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #d8ddd0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8a3a2a;
+  opacity: 0;
+  transition: opacity 0.15s;
+  cursor: pointer;
+  padding: 0;
+  z-index: 2;
+}
+.catalog-card:hover .catalog-delete-btn {
+  opacity: 1;
+}
+.catalog-delete-btn:hover {
+  background: #f5e6e2;
+  border-color: #c8a09a;
+}
+.upload-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 20px 0;
+}
+.upload-form .field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
 .catalog-note {
   font-size: 8px;
   color: #9ca58e;
