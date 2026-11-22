@@ -189,6 +189,31 @@ export const CATALOG: CatalogItem[] = [
 ];
 export type CustomCatalogItem = CatalogItem & { glbDataUrl: string };
 
+export type CustomMaterial = {
+  id: string;
+  name: string;
+  color: string;
+  roughness: number;
+  metalness: number;
+  pattern: "plain";
+  price: number;
+  imageDataUrl: string;
+};
+
+export const CUSTOM_MATERIALS: CustomMaterial[] = [];
+
+export function loadCustomMaterials(): CustomMaterial[] {
+  try {
+    const saved = localStorage.getItem("forma-custom-materials");
+    if (saved) return JSON.parse(saved);
+  } catch { /* ignore */ }
+  return [];
+}
+
+export function saveCustomMaterials(items: CustomMaterial[]): void {
+  localStorage.setItem("forma-custom-materials", JSON.stringify(items));
+}
+
 export const CUSTOM_CATALOG: CatalogItem[] = [];
 
 export function loadCustomCatalog(): CustomCatalogItem[] {

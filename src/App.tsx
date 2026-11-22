@@ -42,10 +42,14 @@ import Scene3D, { type SceneAPI } from "./Scene3D";
 import {
   CATALOG,
   CUSTOM_CATALOG,
+  CUSTOM_MATERIALS,
   MATERIALS,
   type CustomCatalogItem,
+  type CustomMaterial,
   loadCustomCatalog,
+  loadCustomMaterials,
   saveCustomCatalog,
+  saveCustomMaterials,
 } from "./catalog";
 import { createExample, createStressDesign } from "./examples";
 import {
@@ -225,6 +229,20 @@ export default function App() {
       return items;
     },
   );
+  const [customMaterials, setCustomMaterials] = useState<CustomMaterial[]>(
+    () => {
+      const items = loadCustomMaterials();
+      CUSTOM_MATERIALS.length = 0;
+      CUSTOM_MATERIALS.push(...items);
+      return items;
+    },
+  );
+  const [textureUpload, setTextureUpload] = useState<{
+    imageDataUrl: string;
+    name: string;
+    price: string;
+    roughness: string;
+  } | null>(null);
   const [glbUpload, setGlbUpload] = useState<{
     glbDataUrl: string;
     name: string;
@@ -238,10 +256,13 @@ export default function App() {
   const scene = useRef<SceneAPI | null>(null),
     importInput = useRef<HTMLInputElement>(null),
     glbInput = useRef<HTMLInputElement>(null),
+    textureInput = useRef<HTMLInputElement>(null),
     stateRef = useRef({ history, design, selected, walk });
   stateRef.current = { history, design, selected, walk };
   const findItem = (id: string) =>
     CATALOG.find((c) => c.id === id) || customCatalog.find((c) => c.id === id);
+  const findMaterial = (id: string) =>
+    MATERIALS.find((m) => m.id === id) || customMaterials.find((m) => m.id === id);
   const q = quantities(design),
     warnings = collisionWarnings(design),
     conflicts = warnings.filter((w) => w.kind !== "contact"),
@@ -401,7 +422,7 @@ export default function App() {
     setFitKey((k) => k + 1);
   }
   function finish(which: "floor" | "wall", id: string) {
-    const m = MATERIALS.find((m) => m.id === id)!;
+    const m = findMaterial(id)!;
     edit((d) => {
       if (which === "floor") {
         d.floorMaterial = id;
@@ -417,6 +438,10 @@ export default function App() {
     CUSTOM_CATALOG.length = 0;
     CUSTOM_CATALOG.push(...customCatalog);
   }, [customCatalog]);
+  useEffect(() => {
+    CUSTOM_MATERIALS.length = 0;
+    CUSTOM_MATERIALS.push(...customMaterials);
+  }, [customMaterials]);
   useEffect(() => {
     setSaved(false);
     const t = setTimeout(() => {
@@ -561,44 +586,67 @@ export default function App() {
       </p>
     </>
   );
-  const finishPicker = (which: "floor" | "wall", compact = false) => (
-    <div className={`finish-picker ${compact ? "compact" : ""}`}>
-      <div className="field-heading">
-        <span>{which === "floor" ? "Floor finish" : "Wall finish"}</span>
-        <small>
-          {
-            MATERIALS.find(
-              (m) =>
-                m.id ===
-                (which === "floor"
-                  ? design.floorMaterial
-                  : design.wallMaterial),
-            )?.name
-          }
-        </small>
+  const finishPicker = (which: "floor" | "wall", compact = false) => {
+    const activeMat = which === "floor" ? design.floorMaterial : design.wallMaterial;
+    const allMats = [...MATERIALS, ...customMaterials];
+    return (
+      <div className={`finish-picker ${compact ? "compact" : ""}`}>
+        <div className="field-heading">
+          <span>{which === "floor" ? "Floor finish" : "Wall finish"}</span>
+          <small>{findMaterial(activeMat)?.name}</small>
+        </div>
+        <div className="swatches">
+          {allMats.slice(0, compact ? 8 : allMats.length).map((m) => {
+            const isCustom = "imageDataUrl" in m;
+            return (
+              <button
+                key={m.id}
+                aria-label={`${which}: ${m.name}`}
+                title={`${m.name} / ${exactMoney(m.price)} per m²`}
+                className={`swatch ${isCustom ? "custom-texture" : m.pattern} ${activeMat === m.id ? "chosen" : ""}`}
+                style={
+                  isCustom
+                    ? {
+                        backgroundImage: `url(${(m as CustomMaterial).imageDataUrl})`,
+                        backgroundSize: "cover",
+                      }
+                    : { backgroundColor: m.color }
+                }
+                onClick={() => finish(which, m.id)}
+              >
+                {activeMat === m.id && <Check size={13} />}
+              </button>
+            );
+          })}
+        </div>
       </div>
-      <div className="swatches">
-        {MATERIALS.slice(0, compact ? 6 : 8).map((m) => (
-          <button
-            key={m.id}
-            aria-label={`${which}: ${m.name}`}
-            title={`${m.name} / ${exactMoney(m.price)} per m²`}
-            className={`swatch ${m.pattern} ${(which === "floor" ? design.floorMaterial : design.wallMaterial) === m.id ? "chosen" : ""}`}
-            style={{ backgroundColor: m.color }}
-            onClick={() => finish(which, m.id)}
-          >
-            {(which === "floor"
-              ? design.floorMaterial
-              : design.wallMaterial) === m.id && <Check size={13} />}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+    );
+  };
   return (
     <div
       className={`app ${presentation ? "is-presenting" : ""} ${mobileLibrary ? "library-open" : ""} ${selected.length ? "has-selection" : ""}`}
     >
+      <input
+        ref={textureInput}
+        type="file"
+        accept=".png,.jpg,.jpeg,.webp"
+        hidden
+        aria-label="Upload texture image"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          const reader = new FileReader();
+          reader.onload = () =>
+            setTextureUpload({
+              imageDataUrl: reader.result as string,
+              name: f.name.replace(/\.(png|jpg|jpeg|webp)$/i, ""),
+              price: "65",
+              roughness: "0.85",
+            });
+          reader.readAsDataURL(f);
+          e.target.value = "";
+        }}
+      />
       <input
         ref={glbInput}
         type="file"
@@ -959,16 +1007,36 @@ export default function App() {
                 {finishPicker("floor")}
                 {finishPicker("wall")}
                 <div className="material-tiles">
-                  {MATERIALS.map((m) => (
-                    <button key={m.id} onClick={() => finish("floor", m.id)}>
-                      <span
-                        className={`material-preview ${m.pattern}`}
-                        style={{ backgroundColor: m.color }}
-                      />
-                      <b>{m.name}</b>
-                      <small>{currency(m.price)} / m²</small>
-                    </button>
-                  ))}
+                  {[...MATERIALS, ...customMaterials].map((m) => {
+                    const isCustom = "imageDataUrl" in m;
+                    return (
+                      <button key={m.id} onClick={() => finish("floor", m.id)}>
+                        <span
+                          className={`material-preview ${isCustom ? "" : (m as (typeof MATERIALS)[0]).pattern}`}
+                          style={
+                            isCustom
+                              ? {
+                                  backgroundImage: `url(${(m as CustomMaterial).imageDataUrl})`,
+                                  backgroundSize: "cover",
+                                }
+                              : { backgroundColor: m.color }
+                          }
+                        />
+                        <b>{m.name}</b>
+                        <small>{currency(m.price)} / m²</small>
+                      </button>
+                    );
+                  })}
+                  <button
+                    className="material-upload-tile"
+                    onClick={() => textureInput.current?.click()}
+                  >
+                    <span className="material-preview material-upload-preview">
+                      <Upload size={15} />
+                    </span>
+                    <b>Upload texture</b>
+                    <small>PNG · JPG · WEBP</small>
+                  </button>
                 </div>
                 <p className="microcopy">
                   Choosing a finish also applies its sample unit rate. Customize
@@ -1133,6 +1201,7 @@ export default function App() {
                   apiRef={scene}
                   presentation={presentation}
                   customItems={customCatalog}
+                  customMaterials={customMaterials}
                 />
                 <div className="scene-top-actions">
                   <button
@@ -1383,7 +1452,7 @@ export default function App() {
                       )
                     }
                   >
-                    {MATERIALS.map((m) => (
+                    {[...MATERIALS, ...customMaterials].map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
                       </option>
@@ -1914,6 +1983,103 @@ export default function App() {
           <button onClick={() => setNotice("")}>
             <X size={15} />
           </button>
+        </div>
+      )}
+      {textureUpload && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setTextureUpload(null);
+          }}
+        >
+          <section
+            className="modal modal-upload"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Upload texture"
+          >
+            <button
+              className="modal-close"
+              onClick={() => setTextureUpload(null)}
+              aria-label="Close"
+            >
+              <X size={20} />
+            </button>
+            <span className="eyebrow">CUSTOM FINISH / TEXTURE</span>
+            <h1>Your surface, your style.</h1>
+            <div className="texture-preview-row">
+              <img
+                src={textureUpload.imageDataUrl}
+                className="texture-preview-img"
+                alt="Texture preview"
+              />
+              <div className="upload-form">
+                <label className="text-field">
+                  Name
+                  <input
+                    value={textureUpload.name}
+                    onChange={(e) =>
+                      setTextureUpload({ ...textureUpload, name: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="number-field">
+                  <span>Price</span>
+                  <div>
+                    <input
+                      type="number"
+                      value={textureUpload.price}
+                      min="0"
+                      step="1"
+                      onChange={(e) =>
+                        setTextureUpload({ ...textureUpload, price: e.target.value })
+                      }
+                    />
+                    <small>$/m²</small>
+                  </div>
+                </label>
+                <Range
+                  label="Roughness"
+                  value={Number(textureUpload.roughness)}
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  onChange={(v) =>
+                    setTextureUpload({
+                      ...textureUpload,
+                      roughness: String(v),
+                    })
+                  }
+                />
+              </div>
+            </div>
+            <button
+              className="primary"
+              onClick={() => {
+                const item: CustomMaterial = {
+                  id: uid("mat"),
+                  name: textureUpload.name.trim() || "Custom texture",
+                  color: "#cccccc",
+                  roughness: Number(textureUpload.roughness) || 0.85,
+                  metalness: 0,
+                  pattern: "plain",
+                  price: Math.round(Math.max(0, Number(textureUpload.price) || 0) * 100),
+                  imageDataUrl: textureUpload.imageDataUrl,
+                };
+                const next = [...customMaterials, item];
+                setCustomMaterials(next);
+                try {
+                  saveCustomMaterials(next);
+                } catch {
+                  notify("Storage full. Texture added for this session only.");
+                }
+                setTextureUpload(null);
+                notify(`"${item.name}" added to your finishes.`);
+              }}
+            >
+              <Check size={16} /> Add to finishes
+            </button>
+          </section>
         </div>
       )}
       {glbUpload && (

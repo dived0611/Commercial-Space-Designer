@@ -1,5 +1,5 @@
 import polygonClipping from "polygon-clipping";
-import { CATALOG, CUSTOM_CATALOG, MATERIALS } from "./catalog";
+import { CATALOG, CUSTOM_CATALOG, CUSTOM_MATERIALS, MATERIALS } from "./catalog";
 
 const allCatalog = () => [...CATALOG, ...CUSTOM_CATALOG];
 
@@ -533,8 +533,8 @@ export function validateDesign(d: Design): string[] {
         "Light requires valid coordinates, height, intensity 0-200 and a hex color.",
       );
   if (
-    !MATERIALS.some((m) => m.id === d.floorMaterial) ||
-    !MATERIALS.some((m) => m.id === d.wallMaterial)
+    ![...MATERIALS, ...CUSTOM_MATERIALS].some((m) => m.id === d.floorMaterial) ||
+    ![...MATERIALS, ...CUSTOM_MATERIALS].some((m) => m.id === d.wallMaterial)
   )
     errors.push("Unknown finish material.");
   for (const v of Object.values(d.rates))

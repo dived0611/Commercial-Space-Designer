@@ -3050,3 +3050,87 @@ th:last-child {
     font-size: 10px;
   }
 }
+
+/* ── Custom texture upload ────────────────────────────────── */
+.material-upload-tile {
+  padding: 0;
+  display: block;
+  text-align: left;
+  cursor: pointer;
+}
+.material-upload-preview {
+  border: 1.5px dashed #c8d4b8 !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  color: #b0be9e;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.material-upload-tile:hover .material-upload-preview {
+  background: #eef3e5;
+  border-color: #a8b896;
+  color: #4d6040;
+}
+.material-upload-tile b,
+.material-upload-tile small {
+  display: block;
+  font-size: 10px;
+  margin-top: 8px;
+  font-weight: 400;
+}
+.material-upload-tile small {
+  font-size: 8px;
+  margin-top: 4px;
+  color: #9cac88;
+}
+.material-preview.custom-texture {
+  background-size: cover;
+  background-position: center;
+}
+.texture-preview-row {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  margin: 20px 0 24px;
+}
+.texture-preview-img {
+  width: 140px;
+  height: 140px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #d6dfc8;
+  flex-shrink: 0;
+}
+.texture-preview-row .upload-form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.number-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 10px;
+  color: #9cac88;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.number-field > div {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.number-field input {
+  width: 90px;
+}
+.number-field small {
+  font-size: 10px;
+  color: #9cac88;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.swatch.custom-texture {
+  background-size: cover;
+  background-position: center;
+}

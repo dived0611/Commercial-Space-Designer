@@ -48,6 +48,14 @@ type Props = {
     color: string;
     glbDataUrl: string;
   }>;
+  customMaterials?: Array<{
+    id: string;
+    color: string;
+    roughness: number;
+    metalness: number;
+    price: number;
+    imageDataUrl: string;
+  }>;
 };
 
 export default function Scene3D(props: Props) {
@@ -191,6 +199,30 @@ export default function Scene3D(props: Props) {
     function surface(id: string) {
       const key = `finish-${id}`;
       if (materials.has(key)) return materials.get(key)!;
+      const custom = current.current.customMaterials?.find((m) => m.id === id);
+      if (custom) {
+        const m = new THREE.MeshStandardMaterial({
+          color: custom.color,
+          roughness: custom.roughness,
+          metalness: custom.metalness,
+        });
+        if (custom.imageDataUrl) {
+          const img = new Image();
+          img.src = custom.imageDataUrl;
+          const tex = new THREE.Texture(img);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+          tex.repeat.set(0.5, 0.5);
+          tex.anisotropy = 4;
+          img.onload = () => {
+            tex.needsUpdate = true;
+          };
+          textures.push(tex);
+          m.map = tex;
+        }
+        materials.set(key, m);
+        return m;
+      }
       const spec = MATERIALS.find((m) => m.id === id) || MATERIALS[3];
       const m = new THREE.MeshStandardMaterial({
         color: spec.color,
@@ -1187,6 +1219,9 @@ export default function Scene3D(props: Props) {
   useEffect(() => {
     engine.current?.rebuild();
   }, [props.customItems]);
+  useEffect(() => {
+    engine.current?.rebuild();
+  }, [props.customMaterials]);
   useEffect(() => {
     engine.current?.select();
   }, [props.selectedIds, props.presentation]);
