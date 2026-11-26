@@ -349,7 +349,7 @@ try {
     "autosaved project survives reload",
     JSON.stringify(await state()) === JSON.stringify(saved),
   );
-  await page.locator("input[type=file]").setInputFiles({
+  await page.locator('input[aria-label="Import project JSON"]').setInputFiles({
     name: "invalid.json",
     mimeType: "application/json",
     buffer: Buffer.from('{"version":9}'),
@@ -358,7 +358,7 @@ try {
     "malformed import leaves current project intact",
     JSON.stringify(await state()) === JSON.stringify(saved),
   );
-  await page.locator("input[type=file]").setInputFiles({
+  await page.locator('input[aria-label="Import project JSON"]').setInputFiles({
     name: "restored.json",
     mimeType: "application/json",
     buffer: json,
@@ -404,14 +404,22 @@ try {
   await page
     .getByRole("button", { name: "Create a blank space", exact: true })
     .click();
-  for (const [x, y] of [
+  // Walls are drawn by press-drag-release, one wall per drag.
+  const corners = [
     [0, 0],
     [6, 0],
     [6, 5],
     [0, 5],
     [0, 0],
-  ])
-    await clickPlan(x, y);
+  ];
+  for (let i = 0; i < corners.length - 1; i++) {
+    const a = await planPoint(...corners[i]),
+      b = await planPoint(...corners[i + 1]);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 8 });
+    await page.mouse.up();
+  }
   await page.keyboard.press("Escape");
   check(
     "blank project wall drawing creates analytical 30 m2 room",

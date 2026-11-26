@@ -1,0 +1,67 @@
+# CLAUDE.md
+
+Forma: a local-first, browser-based commercial interior designer (React 19 + TypeScript + SVG plan + Three.js 3D). README.md is the user-facing spec. Read it before changing behaviour, and keep it accurate when you change behaviour.
+
+## Commands
+
+```sh
+npm start            # dev server, http://localhost:5185
+npm test             # vitest: src/*.test.ts
+npm run build        # tsc -b && vite build (this is also the type check)
+npm run verify:browser   # end-to-end Playwright run against a running app (FORMA_URL to override)
+```
+
+`verify:browser` needs Playwright's Chromium (`npx playwright install chromium`). If it is not installed, use `chromium.launch({ channel: "msedge" })` in a throwaway script outside the repo for quick checks instead of downloading.
+
+## Hard rules (product promises from README)
+
+- **No backend, API keys, or network assets.** Everything runs offline after `npm install`. Do not add fetches to external services, CDNs, fonts, or textures. Anything AI-powered must be optional and off by default.
+- **Units:** model lengths are meters at full precision. Plan X is right, Y is down; Three.js maps plan `(x, y)` → `(x, height, z = y)`. Rotations are in degrees.
+- **Money is integer cents.** Round once per category (half-up). Never invent costs (labor, tax, MEP).
+- **Invalid states never replace the model.** Every design edit goes through `checked()` / `validateDesign()` in `model.ts`. Imports are validated before touching history or autosave.
+- **Undo:** committed edits go through `change(d, true)` → `historyCommit`. Drags preview with `change(d, false)` and commit once on pointer-up.
+
+## Architecture
+
+- `src/model.ts`: rendering-independent core: types (`Design`, `Project`, …), validation, room detection, wall unions, collision, quantities, SVG/CSV/JSON export, history. Keep it free of DOM/React/Three.
+- `src/Plan.tsx`: SVG plan editor. `Tool` union, pointer handlers (`down`/`move`/`up` with a single `drag` ref), snapping.
+- `src/Scene3D.tsx`: Three.js scene, procedural furniture, GLB loading, walkthrough, PNG capture.
+- `src/App.tsx`: owns history/project state, the toolbar, inspectors, modals, uploads, and persistence.
+- `src/catalog.ts`: built-in catalog/materials and the mutable `CUSTOM_CATALOG` / `CUSTOM_MATERIALS` globals for user uploads. `model.ts` sees custom items through these globals, so App keeps its React state and the globals in sync.
+- `src/underlay.ts`: plan image underlay (type, calibration math, downscale, storage).
+
+### Browser-local data that is *not* in the project file
+
+These live in their own localStorage keys so large data URLs do not bloat autosave/history. They are not in JSON export or undo:
+
+| Key                    | What                                   |
+| ---------------------- | -------------------------------------- |
+| `forma-project`        | autosaved project (the real document)  |
+| `forma-custom-catalog` | uploaded GLB catalog items             |
+| `forma-custom-materials` | uploaded texture finishes            |
+| `forma-underlay`       | plan image underlay (one per browser)  |
+
+Follow this pattern for new reference or asset data. Only put something in `Design` if it should be exported, validated, and undoable, and then extend `validateProject` and the tests too.
+
+## Conventions
+
+- Put pure logic in a small module with a `*.test.ts` next to it (see `underlay.ts`). Leave UI wiring in App/Plan.
+- Plan SVG draw order matters: grid → room floors (opaque) → underlay image → walls → openings → furniture → lights → labels → tool overlays. Anything that must stay visible inside rooms goes after the room floors.
+- New plan tools: add to the `Tool` union, handle in `down`/`move`, reset per-tool state in the `[p.tool]` effect, add a `.plan-host.tool-<id>` cursor and a `tool-instruction` string in App.
+- Icons come from `lucide-react`. Styling is plain CSS in `styles.css`. Match the existing muted greens and small type, and add a `@media (max-width: 720px)` rule for floating panels.
+- The global keyboard handler in App ignores events from `input, textarea, select`.
+
+## Before finishing a change
+
+1. `npm test` and `npm run build` pass.
+2. Exercise the feature in a real browser and look at a screenshot. Layering and visibility bugs do not show up in unit tests.
+3. Update README.md (workflow, controls, persistence, limits) if the behaviour changed.
+
+## Roadmap (agreed next steps)
+
+1. ~~Plan image underlay + scale calibration~~ (done)
+2. Persistent dimension annotations and a measure tool on the plan
+3. DXF export (reuse the `exportSVG` geometry)
+4. Elevation/section views derived from `wallLayers`
+5. Printable PDF sheet (plan + title block + render + cost summary)
+6. Seat count / occupancy density per room

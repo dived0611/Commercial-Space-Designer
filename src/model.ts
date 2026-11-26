@@ -55,6 +55,9 @@ export type Design = {
   floorMaterial: string;
   wallMaterial: string;
   roomNames: Record<string, string>;
+  /** Per-room floor finish overrides, keyed by room ID. Rooms without an
+   * entry use `floorMaterial`. Optional so older project files still load. */
+  roomFloors?: Record<string, string>;
   lighting: { daylight: number; interior: number; exposure: number };
   rates: { floor: number; wall: number; door: number; window: number };
   savedViews: SavedView[];
@@ -72,6 +75,11 @@ export type Room = {
   area: number;
   name: string;
 };
+const isMaterial = (id: string) =>
+  [...MATERIALS, ...CUSTOM_MATERIALS].some((m) => m.id === id);
+/** The floor finish actually shown for a room. */
+export const roomFloorMaterial = (d: Design, roomId: string) =>
+  d.roomFloors?.[roomId] ?? d.floorMaterial;
 export const uid = (prefix = "id") => {
   // getRandomValues is available on HTTP origins as well as secure contexts.
   const words = globalThis.crypto.getRandomValues(new Uint32Array(4));
@@ -378,8 +386,7 @@ export function validateDesign(d: Design): string[] {
       errors.push(
         "Walls require thickness 0.06-0.80 m and height 0.30-6.00 m.",
       );
-    if (!MATERIALS.some((m) => m.id === w.material))
-      errors.push("Unknown wall material.");
+    if (!isMaterial(w.material)) errors.push("Unknown wall material.");
   }
   if (errors.length) return errors;
   for (let i = 0; i < d.walls.length; i++)
@@ -533,8 +540,9 @@ export function validateDesign(d: Design): string[] {
         "Light requires valid coordinates, height, intensity 0-200 and a hex color.",
       );
   if (
-    ![...MATERIALS, ...CUSTOM_MATERIALS].some((m) => m.id === d.floorMaterial) ||
-    ![...MATERIALS, ...CUSTOM_MATERIALS].some((m) => m.id === d.wallMaterial)
+    !isMaterial(d.floorMaterial) ||
+    !isMaterial(d.wallMaterial) ||
+    Object.values(d.roomFloors ?? {}).some((id) => !isMaterial(id))
   )
     errors.push("Unknown finish material.");
   for (const v of Object.values(d.rates))
@@ -1034,6 +1042,14 @@ export function validateProject(value: unknown): Project {
         !Array.isArray(d.roomNames) &&
         Object.values(d.roomNames).every((v) => typeof v === "string"),
       "Invalid room labels.",
+    );
+    assert(
+      d.roomFloors === undefined ||
+        (d.roomFloors &&
+          typeof d.roomFloors === "object" &&
+          !Array.isArray(d.roomFloors) &&
+          Object.values(d.roomFloors).every((v) => typeof v === "string")),
+      "Invalid room floor finishes.",
     );
     assert(
       d.rates &&

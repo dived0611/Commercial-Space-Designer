@@ -24,10 +24,11 @@ For a production bundle: `npm run build`. Serve it with `npm run preview`, also 
 - Select in either view. The same entity is selected in the other view and inspector. A mobile selection opens a dismissible inspector drawer.
 - Select a wall to enter its exact length, thickness, height, endpoints, and finish. Length editing moves its end vertex along its current direction. Every wall sharing that vertex follows. Openings retain their explicit host-relative offsets.
 - Use **Door** or **Window**, then click a host wall. Inspect width, height, offset, sill elevation, and door angle. Holes, reveals, frames, glazing, and door leaves are real geometry. No opening is painted onto a solid wall.
-- **Finishes** changes actual scene materials and sets that finish's sample rate. Rates can then be independently overridden in **View schedule**. Individual walls can also receive a different visual finish; the wall cost rate is a single explicitly editable project-wide rate.
+- **Finishes** changes actual scene materials and sets that finish's sample rate. Rates can then be independently overridden in **View schedule**. Individual walls can also receive a different visual finish; the wall cost rate is a single explicitly editable project-wide rate. **Per-room floors:** click a room's floor (2D or 3D) and pick a floor finish to change only that room; **Use the default floor** removes the override. With no room selected, the floor finish sets the default for every room without its own. Like walls, room floors are a visual choice; the floor cost rate stays one project-wide rate.
 - **Lighting** controls daylight, interior output, exposure, and pendant placement. Select a pendant to edit its position, elevation, intensity, and color.
 - The camera button saves the actual view in the current alternative. **Present** removes studio chrome; saved views and current-scene PNG capture remain available.
 - The alternative **+** duplicates the entire current design. **Compare** shows measured plans, quantities, complete costs, and deltas against the first alternative. Alternative names are editable there.
+- **Plan image underlay** (image icon in the toolbar): upload a PNG/JPG/WEBP of an existing plan. Click **Set scale**, click both ends of a dimension you know on the image, and type its real length; the first click stays fixed. **Move** drags the image to line it up, then drag walls over it with **Draw wall**. Opacity, hide, lock, replace, and remove are in the same panel.
 - Autosave persists the current project to this browser's local storage. **Export > Editable project** is the portable backup. Starting a new example is undoable, but export first for a permanent archive.
 
 ## Controls
@@ -37,7 +38,8 @@ For a production bundle: `npm run build`. Serve it with `npm run preview`, also 
 | Select / multiselect           | Click / Shift-click                                   |
 | Move selected objects or walls | Drag in plan                                          |
 | Edit wall endpoint             | Drag a selected wall's circular handle                |
-| Draw connected walls           | W, then click endpoints; close a loop for a floor     |
+| Draw a wall                    | W, then press, drag, and release; one wall per drag   |
+| Connect walls / close a room   | Start each drag on an existing end; close the loop    |
 | Select tool                    | V                                                     |
 | Plan pan                       | H, middle drag, or Alt-drag                           |
 | Zoom plan                      | Scroll, centered at cursor; or +/-                    |
@@ -47,11 +49,12 @@ For a production bundle: `npm run build`. Serve it with `npm run preview`, also 
 | Delete                         | Delete or Backspace                                   |
 | Undo / redo                    | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z; Ctrl+Y also works      |
 | Export project                 | Ctrl/Cmd+S                                            |
-| Cancel wall chain / selection  | Escape                                                |
+| Cancel wall / selection        | Escape                                                |
 | Orbit / pan in 3D              | Left drag / right drag                                |
 | Enter walkthrough              | Walkthrough, then click 3D view for pointer lock      |
 | Walk / faster walk             | WASD or arrow keys / Shift                            |
 | Look                           | Mouse while pointer locked                            |
+| Calibrate plan image           | Set scale, click two points, enter the real length    |
 | Release mouse                  | Escape, explicitly handled as well as browser default |
 | Leave walkthrough              | Orbit or X in the walkthrough instruction strip       |
 | Recover camera after an edit   | Target icon in walkthrough instruction strip          |
@@ -100,11 +103,12 @@ The isolated 4 m x 3 m wall fixture with a 1 m x 2 m door and 1 m x 1 m window i
 ## Persistence And Files
 
 - `Project.version = 1`; a project contains its name, active design ID, and 1-12 independent `Design` documents.
-- Each design contains vertices, walls referencing vertex IDs, openings referencing host wall IDs and offsets, catalog furniture with transforms/dimension/price overrides, lights, room names, finishes, lighting, rates, and saved camera vectors. See the exported TypeScript types in `src/model.ts`.
+- Each design contains vertices, walls referencing vertex IDs, openings referencing host wall IDs and offsets, catalog furniture with transforms/dimension/price overrides, lights, room names, optional per-room floor finishes (`roomFloors`, keyed by room ID; older files without it still import), finishes, lighting, rates, and saved camera vectors. See the exported TypeScript types in `src/model.ts`.
 - JSON export preserves all these fields and IDs. Import validates the complete project **before** changing history or autosave. Unsupported versions, malformed collections, nonfinite/out-of-range values, bad references, duplicate IDs, invalid materials/prices, impossible opening positions, and crossing/overlapping walls are rejected without replacing current work. Import size limit is 10 MB.
 - SVG is vector geometry with full-precision coordinates, `data-length-m` attributes, room areas to 0.001 m2, door swings, window extents, furniture footprints, and dimension text to 0.001 m. Native page size is **1:10**; its title explicitly states the scale and centerline convention.
 - CSV combines the furniture schedule, finish quantities, opening counts, editable sample rates, subtotals, total, USD currency, and cost/rounding conventions. Dimensions and numeric quantities derive from the same document as the UI.
 - PNG comes directly from the current WebGL framebuffer. It is the actual design/camera/material/light state, without studio chrome, not a stock image or an HTML screenshot substitute.
+- The plan image underlay is a tracing reference, not part of the design document. It is downscaled to at most 2400 px (JPEG), stored under its own localStorage key (`forma-underlay`), and is not exported, costed, or included in undo history. There is one underlay per browser, shared across examples and alternatives. If the browser refuses to store it, it stays for the session and a notice says so.
 - History stores complete immutable project transactions, capped at 80 undo steps. Geometry, openings, furniture, materials, rates, lights, saved views, new projects, imports, and alternative duplication are restored together. Deleting a wall with openings requires confirmation and removes those attachments in that same undoable transaction. History itself is session-local, not included in exported projects.
 
 ## Supported Boundaries
@@ -115,7 +119,7 @@ The isolated 4 m x 3 m wall fixture with a 1 m x 2 m door and 1 m x 1 m window i
 - Furniture: width/depth 0.1-10 m, height 0.005-6 m. Numeric dimensions scale the procedural catalog design. Nonuniform scaling is a design affordance, not a manufacturer-configurable product promise.
 - Crossing walls must be explicitly connected as endpoint/T segments, not unjoined X intersections. Nested disconnected room loops/courtyards are rejected; connect partitions to the outer boundary instead. Opening overlap is rejected even when two openings have different sill heights.
 - Disconnected wall/room components are allowed. Deleting a boundary can legitimately leave no closed floor. The exhibition has a deliberately low front boundary/plinth; its area still follows the same closed centerline convention.
-- Individual wall finish selection changes the scene; the wall-finish estimating rate is uniform within an alternative. Furniture finishes are the curated catalog materials. There is no imported custom mesh/texture system.
+- Individual wall and per-room floor finish selections change the scene; the wall and floor estimating rates are uniform within an alternative. Room floor finishes follow room IDs, so a topology change that creates a new room key falls back to the default floor, just like room names. Furniture finishes are the curated catalog materials. Users can upload .glb models as custom catalog items and PNG/JPG/WEBP images as custom floor/wall finishes; both are stored in this browser's localStorage, not inside the exported project file.
 - Walkthrough is keyboard/mouse oriented. Mobile supports plan drawing, orbit, catalogs, numeric property editing, materials, budgets, and exports; a physical keyboard is needed for first-person movement.
 - Real-time PBR, shadows, and tone mapping are used, not offline-renderer photorealism. Software WebGL can be slow, especially at a large viewport; see the measured results rather than assuming 60 FPS.
 
@@ -135,14 +139,15 @@ npm run verify:browser
 
 Set `FORMA_URL` to verify a production preview on another port, for example `FORMA_URL=http://localhost:5186 npm run verify:browser`. The script uses **headless Chromium**, not a headful DevTools launch, and requires no X server. It produces screenshots, exported SVG/CSV/JSON/PNG, and `verification/report.json`.
 
-The 26 deterministic tests include independent rectangular, L-shaped, rotated-rectangle, joined-corner, and T-junction references; the 9 m2 opening fixture; door/window traversal; geometry rejection; room-boundary edits; furniture rotation/contact/clearance; alternative isolation; malformed imports; export precision; and 50 edit/undo/redo cycles. Analytical assertions are tighter than the requested 0.001 m / 0.001 m2 tolerance.
+The deterministic tests (`src/model.test.ts`, `src/underlay.test.ts`) include independent rectangular, L-shaped, rotated-rectangle, joined-corner, and T-junction references; the 9 m2 opening fixture; door/window traversal; geometry rejection; plan-image scale calibration; room-boundary edits; furniture rotation/contact/clearance; alternative isolation; malformed imports; export precision; and 50 edit/undo/redo cycles. Analytical assertions are tighter than the requested 0.001 m / 0.001 m2 tolerance.
 
 The headless workflow checks actual numeric wall editing and live budget/area changes, actual 3D mesh-hole raycasts, pointer lock, keyboard traversal through open doors and blocking by closed doors/windows, clearance resolution, linked 3D selection, drag transaction undo, finishes/lights/views, alternatives and deltas, attached-opening deletion/undo, autosave/reload/reimport, all export types, blank-project construction, all examples, mobile numeric editing, and a visible 40-wall/100-furniture scene. Repeated edit resource counts are compared. See [VERIFICATION.md](VERIFICATION.md) for recorded measurements and limitations.
 
 ## Structure And Provenance
 
 - `src/model.ts`: rendering-independent types, validation, topology, geometry intervals/unions, collision, quantities, transactions, import/export.
-- `src/examples.ts`, `src/catalog.ts`: local, editable arrangements and explicit sample data.
+- `src/examples.ts`, `src/catalog.ts`: local, editable arrangements and explicit sample data, plus the user-uploaded GLB catalog and texture finishes.
+- `src/underlay.ts`: plan image underlay type, scale calibration, image downscaling, and its localStorage persistence.
 - `src/Plan.tsx`: direct-manipulation SVG editor; `src/Scene3D.tsx`: real geometry, procedural assets, instancing, picking, camera, walkthrough, image capture.
 - `src/App.tsx`: one project/history owner, linked selection, inspectors, comparison, schedule, persistence, onboarding.
 - `src/model.test.ts`, `scripts/browser.mjs`: deterministic fixtures and end-to-end verification.

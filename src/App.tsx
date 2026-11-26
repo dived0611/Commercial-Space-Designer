@@ -17,8 +17,15 @@ import {
   Focus,
   Footprints,
   Grid2X2,
+  Eye,
+  EyeOff,
   Hand,
+  ImagePlus,
   Layers,
+  Lock,
+  LockOpen,
+  Move,
+  Ruler,
   Leaf,
   Lightbulb,
   Link2,
@@ -68,6 +75,7 @@ import {
   historyUndo,
   importProject,
   quantities,
+  roomFloorMaterial,
   uid,
   updateWallLength,
   validateProject,
@@ -77,6 +85,13 @@ import {
   type History,
   type Project,
 } from "./model";
+import {
+  createUnderlay,
+  loadUnderlay,
+  readUnderlayFile,
+  saveUnderlay,
+  type Underlay,
+} from "./underlay";
 
 const currency = (cents: number) =>
   new Intl.NumberFormat("en-US", {
@@ -237,6 +252,18 @@ export default function App() {
       return items;
     },
   );
+  const [underlay, setUnderlay] = useState<Underlay | null>(loadUnderlay),
+    [underlayPanel, setUnderlayPanel] = useState(false);
+  useEffect(() => {
+    // Debounced: dragging the image updates state every pointer move.
+    const t = setTimeout(() => {
+      if (!saveUnderlay(underlay))
+        notify(
+          "The plan image is too large to keep after reload. It stays for this session.",
+        );
+    }, 400);
+    return () => clearTimeout(t);
+  }, [underlay]);
   const [textureUpload, setTextureUpload] = useState<{
     imageDataUrl: string;
     name: string;
@@ -257,6 +284,7 @@ export default function App() {
     importInput = useRef<HTMLInputElement>(null),
     glbInput = useRef<HTMLInputElement>(null),
     textureInput = useRef<HTMLInputElement>(null),
+    underlayInput = useRef<HTMLInputElement>(null),
     stateRef = useRef({ history, design, selected, walk });
   stateRef.current = { history, design, selected, walk };
   const findItem = (id: string) =>
@@ -424,7 +452,10 @@ export default function App() {
   function finish(which: "floor" | "wall", id: string) {
     const m = findMaterial(id)!;
     edit((d) => {
-      if (which === "floor") {
+      if (which === "floor" && selectedRoom) {
+        // A selected room gets its own floor; the project default is kept.
+        d.roomFloors = { ...d.roomFloors, [selectedRoom.id]: id };
+      } else if (which === "floor") {
         d.floorMaterial = id;
         d.rates.floor = m.price;
       } else {
@@ -587,14 +618,44 @@ export default function App() {
     </>
   );
   const finishPicker = (which: "floor" | "wall", compact = false) => {
-    const activeMat = which === "floor" ? design.floorMaterial : design.wallMaterial;
+    const roomFloor = which === "floor" && selectedRoom,
+      ownFloor = roomFloor && design.roomFloors?.[selectedRoom.id],
+      activeMat =
+        which === "wall"
+          ? design.wallMaterial
+          : roomFloor
+            ? roomFloorMaterial(design, selectedRoom.id)
+            : design.floorMaterial;
     const allMats = [...MATERIALS, ...customMaterials];
     return (
       <div className={`finish-picker ${compact ? "compact" : ""}`}>
         <div className="field-heading">
-          <span>{which === "floor" ? "Floor finish" : "Wall finish"}</span>
-          <small>{findMaterial(activeMat)?.name}</small>
+          <span>
+            {roomFloor
+              ? `Floor of ${selectedRoom.name}`
+              : which === "floor"
+                ? "Floor finish"
+                : "Wall finish"}
+          </span>
+          <small>
+            {findMaterial(activeMat)?.name}
+            {roomFloor && !ownFloor && " (default)"}
+          </small>
         </div>
+        {roomFloor && ownFloor && (
+          <button
+            className="text-link room-floor-reset"
+            onClick={() =>
+              edit((d) => {
+                const rest = { ...d.roomFloors };
+                delete rest[selectedRoom.id];
+                d.roomFloors = rest;
+              })
+            }
+          >
+            Use the default floor
+          </button>
+        )}
         <div className="swatches">
           {allMats.slice(0, compact ? 8 : allMats.length).map((m) => {
             const isCustom = "imageDataUrl" in m;
@@ -645,6 +706,29 @@ export default function App() {
             });
           reader.readAsDataURL(f);
           e.target.value = "";
+        }}
+      />
+      <input
+        ref={underlayInput}
+        type="file"
+        accept=".png,.jpg,.jpeg,.webp"
+        hidden
+        aria-label="Upload plan image"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (!f) return;
+          try {
+            const img = await readUnderlayFile(f);
+            setUnderlay(createUnderlay(img.src, img.width, img.height));
+            setUnderlayPanel(true);
+            setTool("calibrate");
+            notify(
+              "Plan image added. Click two points of a known length to set its scale.",
+            );
+          } catch (err) {
+            notify((err as Error).message);
+          }
         }}
       />
       <input
@@ -1099,6 +1183,18 @@ export default function App() {
                   {t.id === "wall" && <span>Draw wall</span>}
                 </button>
               ))}
+              <button
+                title="Plan image underlay (trace a scanned plan)"
+                aria-label="Plan image underlay"
+                className={underlayPanel ? "active" : ""}
+                onClick={() => {
+                  if (!underlay) underlayInput.current?.click();
+                  else setUnderlayPanel(!underlayPanel);
+                  if (view === "3d") setView("split");
+                }}
+              >
+                <ImagePlus size={18} />
+              </button>
               <span className="toolbar-divider" />
               <button
                 title="Undo (Ctrl+Z)"
@@ -1146,6 +1242,8 @@ export default function App() {
                   </span>
                 </div>
                 <Plan
+                  underlay={underlay}
+                  onUnderlayChange={setUnderlay}
                   design={design}
                   selectedIds={selected}
                   onSelect={select}
@@ -1160,15 +1258,104 @@ export default function App() {
                 {tool !== "select" && tool !== "pan" && (
                   <div className="tool-instruction">
                     {tool === "wall"
-                      ? "Click endpoints to draw. Escape to finish."
+                      ? "Press, drag, and release to draw a wall. Start the next one on an end to connect. Escape to finish."
                       : tool === "furniture"
                         ? `Click to place ${CATALOG.find((c) => c.id === placeId)?.name}`
                         : tool === "light"
                           ? "Click to place a warm pendant light."
-                          : `Click a wall to add a ${tool}.`}
+                          : tool === "calibrate"
+                            ? "Click both ends of a dimension you know on the image, then enter its real length."
+                            : tool === "underlay"
+                              ? "Drag to line the plan image up with your walls."
+                              : `Click a wall to add a ${tool}.`}
                     <button onClick={() => setTool("select")}>
                       <X size={12} />
                     </button>
+                  </div>
+                )}
+                {underlayPanel && underlay && (
+                  <div className="underlay-panel" aria-label="Plan image">
+                    <div className="underlay-panel-head">
+                      <span>Plan image</span>
+                      <button
+                        title="Close"
+                        aria-label="Close plan image panel"
+                        onClick={() => setUnderlayPanel(false)}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                    <Range
+                      label="Opacity"
+                      value={underlay.opacity}
+                      min={0.1}
+                      max={1}
+                      step={0.05}
+                      unit="%"
+                      onChange={(v) => setUnderlay({ ...underlay, opacity: v })}
+                    />
+                    <small className="underlay-scale">
+                      {(underlay.width * underlay.scale).toFixed(2)} ×{" "}
+                      {(underlay.height * underlay.scale).toFixed(2)} m
+                    </small>
+                    <div className="underlay-actions">
+                      <button
+                        className={tool === "calibrate" ? "active" : ""}
+                        onClick={() =>
+                          setTool(tool === "calibrate" ? "select" : "calibrate")
+                        }
+                      >
+                        <Ruler size={13} /> Set scale
+                      </button>
+                      <button
+                        className={tool === "underlay" ? "active" : ""}
+                        disabled={underlay.locked}
+                        onClick={() =>
+                          setTool(tool === "underlay" ? "select" : "underlay")
+                        }
+                      >
+                        <Move size={13} /> Move
+                      </button>
+                      <button
+                        title={underlay.visible ? "Hide image" : "Show image"}
+                        aria-label={
+                          underlay.visible ? "Hide plan image" : "Show plan image"
+                        }
+                        onClick={() =>
+                          setUnderlay({ ...underlay, visible: !underlay.visible })
+                        }
+                      >
+                        {underlay.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                      </button>
+                      <button
+                        title={underlay.locked ? "Unlock image" : "Lock image"}
+                        aria-label={
+                          underlay.locked ? "Unlock plan image" : "Lock plan image"
+                        }
+                        onClick={() => {
+                          setUnderlay({ ...underlay, locked: !underlay.locked });
+                          if (tool === "underlay") setTool("select");
+                        }}
+                      >
+                        {underlay.locked ? <Lock size={13} /> : <LockOpen size={13} />}
+                      </button>
+                    </div>
+                    <div className="underlay-actions">
+                      <button onClick={() => underlayInput.current?.click()}>
+                        <Upload size={13} /> Replace
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (!confirm("Remove the plan image?")) return;
+                          setUnderlay(null);
+                          setUnderlayPanel(false);
+                          if (tool === "calibrate" || tool === "underlay")
+                            setTool("select");
+                        }}
+                      >
+                        <Trash2 size={13} /> Remove
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -2563,7 +2750,7 @@ export default function App() {
                     <PencilRuler size={27} />
                     <h3>Shape your space</h3>
                     <p>
-                      Use Draw wall and click connected endpoints. Close a loop
+                      Use Draw wall and drag each wall from end to end. Close a loop
                       to create a floor automatically. Select a wall for exact
                       dimensions, or drag an endpoint. Green room surfaces
                       always follow the shared geometry.

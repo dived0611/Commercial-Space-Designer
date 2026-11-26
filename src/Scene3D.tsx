@@ -9,6 +9,7 @@ import {
   canOccupy,
   canWalk,
   detectRooms,
+  roomFloorMaterial,
   furnitureSize,
   openingPose,
   pointInside,
@@ -628,7 +629,7 @@ export default function Scene3D(props: Props) {
         );
         geo.rotateX(-Math.PI / 2);
         geo.translate(0, -0.13, 0);
-        const mesh = new THREE.Mesh(geo, surface(d.floorMaterial));
+        const mesh = new THREE.Mesh(geo, surface(roomFloorMaterial(d, r.id)));
         mesh.receiveShadow = true;
         mesh.userData.entityId = r.id;
         content.add(mesh);

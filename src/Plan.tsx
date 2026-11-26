@@ -1,6 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import { Focus, Minus, Plus } from "lucide-react";
-import { CATALOG, CUSTOM_CATALOG } from "./catalog";
+import {
+  CATALOG,
+  CUSTOM_CATALOG,
+  CUSTOM_MATERIALS,
+  MATERIALS,
+} from "./catalog";
+
+/** Pale plan tint of a finish: its color mixed 60% toward the plan paper. */
+function floorTint(materialId: string) {
+  const color =
+    [...MATERIALS, ...CUSTOM_MATERIALS].find((m) => m.id === materialId)
+      ?.color ?? "#eeede3";
+  const hex = /^#([0-9a-f]{6})$/i.exec(color)?.[1];
+  if (!hex) return "#eeede3";
+  const paper = [0xf4, 0xf3, 0xea];
+  return (
+    "#" +
+    [0, 2, 4]
+      .map((i, k) =>
+        Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.4 + paper[k] * 0.6)
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")
+  );
+}
 import {
   addWall,
   checked,
@@ -10,6 +35,7 @@ import {
   furnitureSize,
   openingPose,
   projectPoint,
+  roomFloorMaterial,
   uid,
   wallLength,
   wallPoints,
@@ -17,10 +43,21 @@ import {
   type Vec2,
   type Warning,
 } from "./model";
+import { calibrateUnderlay, type Underlay } from "./underlay";
 
 export type Tool =
-  "select" | "wall" | "door" | "window" | "furniture" | "light" | "pan";
+  | "select"
+  | "wall"
+  | "door"
+  | "window"
+  | "furniture"
+  | "light"
+  | "pan"
+  | "calibrate"
+  | "underlay";
 type Props = {
+  underlay: Underlay | null;
+  onUnderlayChange: (u: Underlay) => void;
   design: Design;
   selectedIds: string[];
   onSelect: (id: string, add?: boolean) => void;
@@ -206,8 +243,13 @@ export default function Plan(p: Props) {
   const [cursor, setCursor] = useState<Vec2 | null>(null),
     [start, setStart] = useState<Vec2 | null>(null),
     [snapLabel, setSnapLabel] = useState("");
+  // Calibration: two picked plan points, then a real-length entry.
+  const wallPress = useRef<Vec2 | null>(null); // client px of a wall-tool press
+  const [calPts, setCalPts] = useState<Vec2[]>([]),
+    [calLength, setCalLength] = useState("");
   const drag = useRef<{
-    type: "entity" | "vertex" | "pan";
+    type: "entity" | "vertex" | "pan" | "underlay";
+    underlay?: Underlay;
     id: string;
     point: Vec2;
     client: Vec2;
@@ -241,7 +283,20 @@ export default function Plan(p: Props) {
   }, [p.design.id]);
   useEffect(() => {
     setStart(null);
+    setCalPts([]);
+    setCalLength("");
   }, [p.tool]);
+  function applyCalibration() {
+    if (!p.underlay || calPts.length < 2) return;
+    try {
+      p.onUnderlayChange(
+        calibrateUnderlay(p.underlay, calPts[0], calPts[1], Number(calLength)),
+      );
+      p.setTool("select");
+    } catch (e) {
+      p.onError((e as Error).message);
+    }
+  }
   useEffect(() => {
     const fn = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -322,18 +377,45 @@ export default function Plan(p: Props) {
       };
       return;
     }
-    if (p.tool === "wall") {
-      const q = snap(point);
-      if (!start) setStart(q);
-      else {
-        try {
-          const d = addWall(p.design, start, q);
-          p.onChange(d, true);
-          setStart(q);
-        } catch (err) {
-          p.onError((err as Error).message);
-        }
+    if (p.tool === "calibrate") {
+      if (!p.underlay) {
+        p.onError("Upload a plan image before calibrating.");
+        return;
       }
+      // Raw (unsnapped) points: calibration must follow the image, not the grid.
+      setCalPts((pts) => (pts.length >= 2 ? [point] : [...pts, point]));
+      return;
+    }
+    if (p.tool === "underlay") {
+      if (!p.underlay) {
+        p.onError("Upload a plan image first.");
+        return;
+      }
+      if (p.underlay.locked) {
+        p.onError("The plan image is locked. Unlock it to move it.");
+        return;
+      }
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = {
+        type: "underlay",
+        underlay: p.underlay,
+        id: "",
+        point,
+        client: { x: e.clientX, y: e.clientY },
+        base: p.design,
+        view,
+        ids: [],
+        moved: false,
+        last: p.design,
+      };
+      return;
+    }
+    if (p.tool === "wall") {
+      // Press-drag-release draws one wall from the press point to the release
+      // point (committed in up()). A plain click draws nothing.
+      setStart(snap(point));
+      e.currentTarget.setPointerCapture(e.pointerId);
+      wallPress.current = { x: e.clientX, y: e.clientY };
       return;
     }
     if (p.tool === "furniture") {
@@ -440,7 +522,9 @@ export default function Plan(p: Props) {
   function move(e: React.PointerEvent<SVGSVGElement>) {
     const raw = coordinate(e);
     if (!drag.current) {
-      if (p.tool !== "select" && p.tool !== "pan") setCursor(snap(raw));
+      if (p.tool === "calibrate") setCursor(raw);
+      else if (p.tool !== "select" && p.tool !== "pan" && p.tool !== "underlay")
+        setCursor(snap(raw));
       return;
     }
     const t = drag.current;
@@ -459,6 +543,14 @@ export default function Plan(p: Props) {
         y:
           t.view.y -
           ((e.clientY - t.client.y) / svg.current!.clientHeight) * t.view.h,
+      });
+      return;
+    }
+    if (t.type === "underlay" && t.underlay) {
+      p.onUnderlayChange({
+        ...t.underlay,
+        x: t.underlay.x + raw.x - t.point.x,
+        y: t.underlay.y + raw.y - t.point.y,
       });
       return;
     }
@@ -507,10 +599,27 @@ export default function Plan(p: Props) {
       t.error = (e as Error).message;
     }
   }
-  function up() {
+  function up(e: React.PointerEvent<SVGSVGElement>) {
+    const press = wallPress.current;
+    wallPress.current = null;
+    if (press) {
+      const dragged =
+        start &&
+        e.type === "pointerup" &&
+        Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6;
+      if (dragged) {
+        try {
+          p.onChange(addWall(p.design, start, snap(coordinate(e))), true);
+        } catch (err) {
+          p.onError((err as Error).message);
+        }
+      }
+      setStart(null);
+      return;
+    }
     const t = drag.current;
     drag.current = null;
-    if (t?.moved && t.type !== "pan") {
+    if (t?.moved && t.type !== "pan" && t.type !== "underlay") {
       apply(t.last, true);
       if (t.error) p.onError(t.error + " Kept the last valid position.");
     }
@@ -529,7 +638,17 @@ export default function Plan(p: Props) {
     });
   }
   const rooms = detectRooms(p.design),
-    textSize = Math.max(0.22, view.w * 0.023);
+    textSize = Math.max(0.22, view.w * 0.023),
+    wallEnds = new Map<string, number>();
+  for (const w of p.design.walls)
+    for (const id of [w.a, w.b]) wallEnds.set(id, (wallEnds.get(id) || 0) + 1);
+  const openEnds = p.design.vertices.filter((v) => wallEnds.get(v.id) === 1),
+    calLine =
+      calPts.length === 2
+        ? calPts
+        : calPts.length === 1 && cursor
+          ? [calPts[0], cursor]
+          : null;
   return (
     <div className={`plan-host tool-${p.tool}`}>
       <svg
@@ -588,13 +707,7 @@ export default function Plan(p: Props) {
             <polygon
               data-entity={r.id}
               points={r.points.map((p) => `${p.x},${p.y}`).join(" ")}
-              fill={
-                p.design.floorMaterial === "oak"
-                  ? "#e5dbc7"
-                  : p.design.floorMaterial === "clay"
-                    ? "#e3c0ab"
-                    : "#eeede3"
-              }
+              fill={floorTint(roomFloorMaterial(p.design, r.id))}
             />
             <polygon
               points={r.points.map((p) => `${p.x},${p.y}`).join(" ")}
@@ -603,6 +716,21 @@ export default function Plan(p: Props) {
             />
           </g>
         ))}
+        {/* Above the opaque room floors so it stays visible, below walls so
+            traced walls read clearly on top of it. */}
+        {p.underlay?.visible && (
+          <image
+            data-testid="plan-underlay"
+            href={p.underlay.src}
+            x={p.underlay.x}
+            y={p.underlay.y}
+            width={p.underlay.width * p.underlay.scale}
+            height={p.underlay.height * p.underlay.scale}
+            opacity={p.underlay.opacity}
+            preserveAspectRatio="none"
+            pointerEvents="none"
+          />
+        )}
         {p.design.walls.map((w) => {
           const [a, b] = wallPoints(p.design, w),
             l = wallLength(p.design, w),
@@ -890,7 +1018,69 @@ export default function Plan(p: Props) {
             </g>
           );
         })}
-        {cursor && p.tool !== "select" && p.tool !== "pan" && (
+        {/* Open wall ends: a floor only appears inside a closed loop, so show
+            exactly where the loop is still broken. */}
+        {openEnds.map((v) => (
+          <circle
+            key={`open-${v.id}`}
+            data-testid="open-wall-end"
+            cx={v.x}
+            cy={v.y}
+            r={view.w * 0.012}
+            fill="#fff4e6"
+            stroke="#e07a2f"
+            strokeWidth={view.w * 0.0035}
+            pointerEvents="none"
+          >
+            <title>Open wall end. Connect it to close the room.</title>
+          </circle>
+        ))}
+        {p.tool === "calibrate" && (
+          <g pointerEvents="none" className="calibration">
+            {calLine && (
+              <>
+                <line
+                  x1={calLine[0].x}
+                  y1={calLine[0].y}
+                  x2={calLine[1].x}
+                  y2={calLine[1].y}
+                  stroke="#2f7fa8"
+                  strokeWidth={view.w * 0.0025}
+                  strokeDasharray={`${view.w * 0.01} ${view.w * 0.006}`}
+                />
+                <text
+                  x={(calLine[0].x + calLine[1].x) / 2}
+                  y={(calLine[0].y + calLine[1].y) / 2 - view.w * 0.012}
+                  textAnchor="middle"
+                  fontSize={textSize * 0.9}
+                  fill="#2f7fa8"
+                  paintOrder="stroke"
+                  stroke="#f8f8f2"
+                  strokeWidth={textSize * 0.25}
+                >
+                  measures {distance(calLine[0], calLine[1]).toFixed(2)} m on
+                  the image
+                </text>
+              </>
+            )}
+            {calPts.map((q, i) => (
+              <circle
+                key={i}
+                cx={q.x}
+                cy={q.y}
+                r={view.w * 0.006}
+                fill="#e8f4fa"
+                stroke="#2f7fa8"
+                strokeWidth={view.w * 0.002}
+              />
+            ))}
+          </g>
+        )}
+        {cursor &&
+          p.tool !== "select" &&
+          p.tool !== "pan" &&
+          p.tool !== "underlay" &&
+          p.tool !== "calibrate" && (
           <g pointerEvents="none">
             {start && (
               <>
@@ -953,6 +1143,39 @@ export default function Plan(p: Props) {
           </text>
         )}
       </svg>
+      {p.tool === "calibrate" && calPts.length === 2 && (
+        <form
+          className="calibrate-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            applyCalibration();
+          }}
+        >
+          <label>
+            <span className="calibrate-hint">
+              Measures {distance(calPts[0], calPts[1]).toFixed(2)} m now.
+              Type its real length:
+            </span>
+            <span>
+              <input
+                autoFocus
+                type="number"
+                min="0.01"
+                step="any"
+                aria-label="Real length in meters"
+                value={calLength}
+                placeholder="e.g. 8"
+                onChange={(e) => setCalLength(e.target.value)}
+                onKeyDown={(e) => e.stopPropagation()}
+              />
+              m
+            </span>
+          </label>
+          <button type="submit" disabled={!calLength.trim()}>
+            Apply scale
+          </button>
+        </form>
+      )}
       <div className="plan-north">
         <span>N</span>
         <svg viewBox="0 0 22 28">
