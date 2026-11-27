@@ -2680,7 +2680,11 @@ export default function App() {
                 </div>
                 <div className="rates-grid">
                   <NumberField
-                    label={`Floor / ${q.floorArea.toFixed(3)} m²`}
+                    label={
+                      q.roomFloors.length
+                        ? `Default floor / ${q.defaultFloorArea.toFixed(3)} m²`
+                        : `Floor / ${q.floorArea.toFixed(3)} m²`
+                    }
                     value={design.rates.floor / 100}
                     unit="$/m²"
                     onChange={(v) =>
@@ -2712,6 +2716,25 @@ export default function App() {
                     }
                   />
                 </div>
+                {q.roomFloors.length > 0 && (
+                  <div className="room-floor-costs" data-testid="room-floor-costs">
+                    <div className="field-heading">
+                      <span>Rooms with their own floor</span>
+                      <small>priced at each finish's rate</small>
+                    </div>
+                    {q.roomFloors.map((r) => (
+                      <div key={r.roomId} className="room-floor-cost">
+                        <span>
+                          {r.room} <small>{r.material}</small>
+                        </span>
+                        <span>
+                          {r.area.toFixed(2)} m² × {exactMoney(r.rate)}
+                        </span>
+                        <b>{exactMoney(Math.round(r.area * r.rate))}</b>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="schedule-total">
                   <span>
                     Total estimated budget

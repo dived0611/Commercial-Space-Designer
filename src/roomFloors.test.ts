@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { CUSTOM_MATERIALS } from "./catalog";
+import { CUSTOM_MATERIALS, MATERIALS } from "./catalog";
 import { createExample } from "./examples";
 import {
   checked,
   clone,
   detectRooms,
+  exportCSV,
   exportProject,
   importProject,
+  quantities,
   roomFloorMaterial,
 } from "./model";
 
@@ -44,6 +46,39 @@ describe("per-room floor finishes", () => {
     const p = cafe();
     (p.designs[0] as unknown as { roomFloors: unknown }).roomFloors = [1];
     expect(() => importProject(JSON.stringify(p))).toThrow();
+  });
+
+  it("prices a room with its own floor at that finish's rate", () => {
+    const d = clone(cafe().designs[0]),
+      [room] = detectRooms(d),
+      before = quantities(d),
+      oak = MATERIALS.find((m) => m.id === "oak")!;
+    expect(before.roomFloors).toEqual([]);
+    expect(before.floor).toBe(Math.round(before.floorArea * d.rates.floor));
+
+    d.roomFloors = { [room.id]: "oak" };
+    const after = quantities(d);
+    expect(after.defaultFloorArea).toBeCloseTo(after.floorArea - room.area, 9);
+    expect(after.roomFloors).toEqual([
+      expect.objectContaining({ roomId: room.id, rate: oak.price }),
+    ]);
+    expect(after.floor).toBe(
+      Math.round(
+        (after.floorArea - room.area) * d.rates.floor + room.area * oak.price,
+      ),
+    );
+    expect(after.total - before.total).toBe(after.floor - before.floor);
+  });
+
+  it("lists room floors separately in the CSV", () => {
+    const d = clone(cafe().designs[0]),
+      [room] = detectRooms(d);
+    expect(exportCSV(d)).toContain('"Floor finish (centerline)"');
+    d.roomFloors = { [room.id]: "oak" };
+    const csv = exportCSV(d);
+    expect(csv).toContain('"Floor finish, default (centerline)"');
+    expect(csv).toContain(`Floor finish, ${room.name}: Natural oak`);
+    expect(csv).toContain('"Floor subtotal"');
   });
 
   it("accepts uploaded textures on walls and room floors", () => {

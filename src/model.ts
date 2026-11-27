@@ -866,14 +866,40 @@ export function quantities(d: Design) {
         total: unitPrice,
       });
   }
+  // Rooms with their own floor finish are priced at that finish's sample
+  // rate; every other room uses the editable default floor rate.
+  const roomFloors = rooms
+      .filter((r) => d.roomFloors?.[r.id])
+      .map((r) => {
+        const materialId = d.roomFloors![r.id],
+          m = [...MATERIALS, ...CUSTOM_MATERIALS].find(
+            (m) => m.id === materialId,
+          );
+        return {
+          roomId: r.id,
+          room: r.name,
+          materialId,
+          material: m?.name ?? materialId,
+          area: r.area,
+          rate: m?.price ?? d.rates.floor,
+        };
+      }),
+    defaultFloorArea =
+      floorArea - roomFloors.reduce((s, r) => s + r.area, 0);
   const doors = d.openings.filter((o) => o.type === "door").length,
     windows = d.openings.length - doors,
     furniture = schedule.reduce((s, r) => s + r.total, 0),
-    floor = Math.round(floorArea * d.rates.floor),
+    // One rounding for the whole floor category, as before.
+    floor = Math.round(
+      defaultFloorArea * d.rates.floor +
+        roomFloors.reduce((s, r) => s + r.area * r.rate, 0),
+    ),
     wall = Math.round(wallArea * d.rates.wall),
     openings = doors * d.rates.door + windows * d.rates.window;
   return {
     floorArea,
+    defaultFloorArea,
+    roomFloors,
     wallArea,
     doors,
     windows,
@@ -959,12 +985,26 @@ export function exportCSV(d: Design) {
     [],
     ["Finish / opening", "Quantity", "Unit", "Rate USD", "Extended USD"],
     [
-      "Floor finish (centerline)",
-      q.floorArea,
+      q.roomFloors.length
+        ? "Floor finish, default (centerline)"
+        : "Floor finish (centerline)",
+      q.defaultFloorArea,
       "m2",
       d.rates.floor / 100,
-      q.floor / 100,
+      // Unchanged when there are no room overrides; otherwise each line is
+      // shown to the cent and the subtotal row carries the single rounding.
+      q.roomFloors.length
+        ? Math.round(q.defaultFloorArea * d.rates.floor) / 100
+        : q.floor / 100,
     ],
+    ...q.roomFloors.map((r) => [
+      `Floor finish, ${r.room}: ${r.material} (centerline)`,
+      r.area,
+      "m2",
+      r.rate / 100,
+      Math.round(r.area * r.rate) / 100,
+    ]),
+    ...(q.roomFloors.length ? [["Floor subtotal", "", "", "", q.floor / 100]] : []),
     [
       "Wall finish (both faces, net openings)",
       q.wallArea,
