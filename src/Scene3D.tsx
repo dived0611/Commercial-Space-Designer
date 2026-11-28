@@ -2,6 +2,7 @@ import { useEffect, useRef, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import polygonClipping from "polygon-clipping";
@@ -37,6 +38,8 @@ export interface SceneAPI {
   getView: () => Pick<SavedView, "position" | "target">;
   setView: (v: Pick<SavedView, "position" | "target">) => void;
   recover: () => void;
+  /** Every floor as one binary glTF (.glb): full walls, no lamps. */
+  exportGLB: () => Promise<ArrayBuffer>;
   stats: () => Record<string, unknown>;
   probe: (
     from: [number, number, number],
@@ -50,6 +53,8 @@ type Props = {
   elevation?: number;
   /** Floors below it, drawn for context but not pickable or walkable. */
   below?: { design: Design; elevation: number }[];
+  /** Every floor, bottom to top, for exporting the whole building. */
+  floors?: { design: Design; elevation: number; name: string }[];
   /** Walkthrough reached the top/bottom of a stair: move one floor up (1) or
    * down (-1). Returns false when there is no such floor. */
   onLevelChange?: (dir: 1 | -1) => boolean;
@@ -1667,6 +1672,49 @@ export default function Scene3D(props: Props) {
         } else controls.update();
       },
       recover,
+      exportGLB: async () => {
+        // Build every floor afresh (full walls, as in walkthrough), outside
+        // the live scene, then hand it to the exporter.
+        const floors = current.current.floors ?? [
+            { design: current.current.design, elevation: elevation(), name: "Floor" },
+          ],
+          root = new THREE.Group();
+        root.name = "Forma";
+        floors.forEach((f, i) => {
+          const level = new THREE.Group();
+          level.name = f.name;
+          level.position.y = f.elevation;
+          buildLevel(f.design, level, true, i > 0 ? stairOpenings(floors[i - 1].design) : []);
+          root.add(level);
+        });
+        // Lamps do not translate between apps; instanced furniture becomes
+        // one mesh per item so each piece is its own object in Blender.
+        const lights: THREE.Object3D[] = [],
+          instanced: THREE.InstancedMesh[] = [];
+        root.traverse((o) => {
+          if (o instanceof THREE.PointLight) lights.push(o);
+          if (o instanceof THREE.InstancedMesh) instanced.push(o);
+        });
+        lights.forEach((l) => l.removeFromParent());
+        const matrix = new THREE.Matrix4();
+        for (const im of instanced) {
+          const ids: string[] = im.userData.instanceIds ?? [];
+          for (let i = 0; i < im.count; i++) {
+            const mesh = new THREE.Mesh(im.geometry, im.material);
+            im.getMatrixAt(i, matrix);
+            mesh.applyMatrix4(matrix);
+            mesh.name = ids[i] ?? `${im.name || "item"}-${i}`;
+            im.parent!.add(mesh);
+          }
+          im.removeFromParent();
+          im.dispose();
+        }
+        try {
+          return (await new GLTFExporter().parseAsync(root, { binary: true })) as ArrayBuffer;
+        } finally {
+          disposeGroup(root);
+        }
+      },
       stats: () => ({
         frames,
         frameTimes: [...frameTimes],

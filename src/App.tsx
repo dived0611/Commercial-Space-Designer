@@ -251,6 +251,11 @@ export default function App() {
   const floors = useMemo(() => {
     const ids = levelIds(base);
     return {
+      all: ids.map((id) => ({
+        design: levelView(base, id),
+        elevation: levelElevation(base, id),
+        name: levelName(base, id),
+      })),
       view: levelView(base, activeLevel),
       elevation: levelElevation(base, activeLevel),
       below: ids.slice(0, levelIndex).map((id) => ({
@@ -569,6 +574,25 @@ export default function App() {
     frame.srcdoc = html;
     document.body.appendChild(frame);
     notify('Client sheet ready. Choose "Save as PDF" in the print dialog.');
+  }
+  async function exportGLB() {
+    setExportMenu(false);
+    if (!scene.current) {
+      notify("Open the 3D view to export the 3D model.");
+      return;
+    }
+    try {
+      const data = await scene.current.exportGLB(),
+        url = URL.createObjectURL(new Blob([data], { type: "model/gltf-binary" })),
+        a = document.createElement("a");
+      a.href = url;
+      a.download = `${project.name}.glb`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify(`${project.name}.glb exported: every floor, ready for Blender.`);
+    } catch (e) {
+      notify(`3D export failed: ${(e as Error).message}`);
+    }
   }
   function capture() {
     if (!scene.current) {
@@ -1033,6 +1057,13 @@ export default function App() {
         {exportMenu && (
           <div className="export-menu">
             <span className="section-label">TAKE YOUR DESIGN WITH YOU</span>
+            <button onClick={exportGLB}>
+              <Box size={16} />
+              <span>
+                3D model
+                <small>GLB / every floor, for Blender and 3D viewers</small>
+              </span>
+            </button>
             <button onClick={printClientSheet}>
               <FileText size={16} />
               <span>
@@ -1659,6 +1690,7 @@ export default function App() {
                   design={design}
                   elevation={floors.elevation}
                   below={floors.below}
+                  floors={floors.all}
                   onLevelChange={(dir) => {
                     const ids = levelIds(base),
                       next = ids[ids.indexOf(activeLevel) + dir];
