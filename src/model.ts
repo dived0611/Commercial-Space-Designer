@@ -1077,7 +1077,8 @@ export function designQuantities(d: Design) {
 const esc = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 export function exportSVG(d: Design) {
-  const vs = d.vertices.length
+  const rooms = detectRooms(d),
+    vs = d.vertices.length
       ? d.vertices
       : [
           { x: 0, y: 0 },
@@ -1089,10 +1090,10 @@ export function exportSVG(d: Design) {
     height = Math.max(...vs.map((v) => v.y)) - minY + 1;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${width} ${height}" width="${width * 100}mm" height="${height * 100}mm"><title>${esc(d.name)} - centerline dimensions in meters, 1:10 at native size</title><rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="#faf9f5"/>` +
-    detectRooms(d)
+    rooms
       .map(
         (r) =>
-          `<polygon points="${r.points.map((p) => `${p.x},${p.y}`).join(" ")}" fill="#eeece2"/><text x="${r.points.reduce((s, p) => s + p.x, 0) / r.points.length}" y="${r.points.reduce((s, p) => s + p.y, 0) / r.points.length}" font-size=".18" text-anchor="middle">${esc(r.name)} ${r.area.toFixed(3)} m²</text>`,
+          `<polygon points="${r.points.map((p) => `${p.x},${p.y}`).join(" ")}" fill="#eeece2"/>`,
       )
       .join("") +
     d.walls
@@ -1115,7 +1116,14 @@ export function exportSVG(d: Design) {
             .map((p) => `${p.x},${p.y}`)
             .join(
               " ",
-            )}" fill="${CATALOG.find((c) => c.id === f.catalogId)!.color}" stroke="#66695b" stroke-width=".02"/>`,
+            )}" fill="${allCatalog().find((c) => c.id === f.catalogId)?.color ?? "#b89c75"}" stroke="#66695b" stroke-width=".02"/>`,
+      )
+      .join("") +
+    // Room labels last, so furniture never hides them.
+    rooms
+      .map(
+        (r) =>
+          `<text x="${r.points.reduce((s, p) => s + p.x, 0) / r.points.length}" y="${r.points.reduce((s, p) => s + p.y, 0) / r.points.length}" font-size=".18" text-anchor="middle" paint-order="stroke" stroke="#faf9f5" stroke-width=".06">${esc(r.name)} ${r.area.toFixed(3)} m²</text>`,
       )
       .join("") +
     "</svg>"

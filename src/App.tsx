@@ -19,6 +19,7 @@ import {
   Grid2X2,
   Eye,
   EyeOff,
+  FileText,
   Hand,
   ImagePlus,
   Layers,
@@ -59,6 +60,7 @@ import {
   saveCustomMaterials,
 } from "./catalog";
 import { createExample, createStressDesign } from "./examples";
+import { clientSheetHTML } from "./sheet";
 import {
   GROUND,
   addLevel,
@@ -512,6 +514,44 @@ export default function App() {
     setExportMenu(false);
     notify(`${name} exported`);
   }
+  /** Print a one-page client sheet; the print dialog offers "Save as PDF". */
+  function printClientSheet() {
+    setExportMenu(false);
+    // Browsers that never fire "afterprint" would otherwise leave frames.
+    document
+      .querySelectorAll("iframe[data-testid=client-sheet]")
+      .forEach((f) => f.remove());
+    const html = clientSheetHTML({
+        projectName: project.name,
+        design: fullDesign,
+        render: scene.current?.capture(),
+        date: new Date().toLocaleDateString("en-GB", {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        }),
+      }),
+      frame = document.createElement("iframe");
+    frame.setAttribute("aria-hidden", "true");
+    frame.dataset.testid = "client-sheet";
+    Object.assign(frame.style, {
+      position: "fixed",
+      right: "0",
+      bottom: "0",
+      width: "0",
+      height: "0",
+      border: "0",
+    });
+    frame.onload = () => {
+      const w = frame.contentWindow!;
+      w.addEventListener("afterprint", () => frame.remove());
+      w.focus();
+      w.print();
+    };
+    frame.srcdoc = html;
+    document.body.appendChild(frame);
+    notify('Client sheet ready. Choose "Save as PDF" in the print dialog.');
+  }
   function capture() {
     if (!scene.current) {
       notify("Open the 3D view to capture your space.");
@@ -926,6 +966,13 @@ export default function App() {
         {exportMenu && (
           <div className="export-menu">
             <span className="section-label">TAKE YOUR DESIGN WITH YOU</span>
+            <button onClick={printClientSheet}>
+              <FileText size={16} />
+              <span>
+                Client sheet
+                <small>PDF / plans, 3D view, rooms and budget on one page</small>
+              </span>
+            </button>
             <button
               onClick={() =>
                 download(
