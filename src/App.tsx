@@ -1778,6 +1778,23 @@ export default function App() {
                     }
                   }}
                 />
+                <NumberField
+                  label="Curve (0 = straight)"
+                  value={selectedWall.bulge ?? 0}
+                  step={0.05}
+                  onChange={(v) =>
+                    edit((d) => {
+                      const w = d.walls.find((w) => w.id === selectedWall.id)!;
+                      if (Math.abs(v) < 0.005) delete w.bulge;
+                      else w.bulge = v;
+                    })
+                  }
+                />
+                <p className="microcopy">
+                  Or drag the diamond handle in the plan. Positive and negative
+                  values bend to opposite sides; the most is half the straight
+                  length (a half circle).
+                </p>
                 <div className="field-pair">
                   <NumberField
                     label="Thickness"

@@ -30,6 +30,10 @@ npm run verify:browser   # end-to-end Playwright run against a running app (FORM
 - `src/catalog.ts`: built-in catalog/materials and the mutable `CUSTOM_CATALOG` / `CUSTOM_MATERIALS` globals for user uploads. `model.ts` sees custom items through these globals, so App keeps its React state and the globals in sync.
 - `src/underlay.ts`: plan image underlay (type, calibration math, downscale, storage).
 
+### Wall geometry (straight or curved)
+
+A wall's optional `bulge` makes it a circular arc. Never assume a wall is the segment `a -> b`: use `wallLength`, `wallPointAt`, `wallProject` (nearest point, arc-length `t`, distance), `wallPolyline`, `wallBand` (outline between two arc lengths), `wallPieces` (convex pieces for SAT collisions), `wallNodes` (graph vertices on a wall; T-junctions are straight-only) and `wallPath` (SVG). Room outlines include curve points, so label positions use `polygonCentroid`, not a vertex average.
+
 ### Floors (level views)
 
 A `Design`'s top-level geometry is the **ground floor**; `design.levels` holds the floors above. The app never edits floors directly: `levelView(d, id)` returns a plain single-floor `Design` (that floor's geometry + the shared finishes/rates/lighting/views) and `withLevel(base, id, view)` writes it back. So every single-floor function (`detectRooms`, `checked`, `quantities`, collisions, Plan, Scene3D) works per floor unchanged.

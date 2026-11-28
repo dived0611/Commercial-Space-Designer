@@ -746,6 +746,9 @@ button.primary:hover {
 .vertex-handle {
   cursor: crosshair;
 }
+.bulge-handle {
+  cursor: move;
+}
 .scene-host canvas {
   display: block;
   width: 100%;

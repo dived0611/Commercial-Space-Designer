@@ -19,8 +19,7 @@ import {
   pointInside,
   wallLayers,
   wallPoints,
-  projectPoint,
-  distance,
+  wallProject,
   type Design,
   type SavedView,
   type Vec2,
@@ -745,7 +744,7 @@ export default function Scene3D(props: Props) {
             let best = 0,
               dist = Infinity;
             d.walls.forEach((w) => {
-              const n = distance(p, projectPoint(p, ...wallPoints(d, w)));
+              const n = wallProject(d, w, p).dist;
               if (n < dist) {
                 dist = n;
                 best = wallMats.indexOf(surface(w.material));
@@ -1185,8 +1184,7 @@ export default function Scene3D(props: Props) {
             d = current.current.design;
           id = [...d.walls].sort(
             (a, b) =>
-              distance(p, projectPoint(p, ...wallPoints(d, a))) -
-              distance(p, projectPoint(p, ...wallPoints(d, b))),
+              wallProject(d, a, p).dist - wallProject(d, b, p).dist,
           )[0]?.id;
         }
         if (id) {

@@ -35,13 +35,18 @@ import {
   distance,
   furnitureSize,
   openingPose,
+  polygonCentroid,
   projectPoint,
   roomFloorMaterial,
   floorToFloor,
   stairOpenings,
   uid,
+  wallArc,
   wallLength,
+  wallPath,
+  wallPointAt,
   wallPoints,
+  wallProject,
   type Design,
   type Vec2,
   type Warning,
@@ -268,7 +273,7 @@ export default function Plan(p: Props) {
   const [calPts, setCalPts] = useState<Vec2[]>([]),
     [calLength, setCalLength] = useState("");
   const drag = useRef<{
-    type: "entity" | "vertex" | "pan" | "underlay";
+    type: "entity" | "vertex" | "pan" | "underlay" | "bulge";
     underlay?: Underlay;
     id: string;
     point: Vec2;
@@ -358,6 +363,7 @@ export default function Plan(p: Props) {
       return { x: below.x, y: below.y };
     }
     for (const w of p.design.walls) {
+      if (wallArc(p.design, w)) continue;
       const q = projectPoint(point, ...wallPoints(p.design, w));
       if (distance(point, q) < threshold * 0.6) {
         setSnapLabel("Wall junction");
@@ -397,7 +403,8 @@ export default function Plan(p: Props) {
     const point = coordinate(e),
       target = e.target as SVGElement,
       id = target.closest("[data-entity]")?.getAttribute("data-entity") || "",
-      vertex = target.getAttribute("data-vertex");
+      vertex = target.getAttribute("data-vertex"),
+      bulge = target.getAttribute("data-bulge");
     if (p.tool === "pan" || e.button === 1 || e.altKey) {
       e.currentTarget.setPointerCapture(e.pointerId);
       drag.current = {
@@ -501,16 +508,12 @@ export default function Plan(p: Props) {
     if (p.tool === "door" || p.tool === "window") {
       const w =
         p.design.walls.find((w) => w.id === id) ||
-        p.design.walls.find(
-          (w) =>
-            distance(point, projectPoint(point, ...wallPoints(p.design, w))) <
-            0.3,
-        );
+        p.design.walls.find((w) => wallProject(p.design, w, point).dist < 0.3);
       if (!w) {
         p.onError("Click a wall to host the opening.");
         return;
       }
-      const q = projectPoint(point, ...wallPoints(p.design, w)),
+      const along = wallProject(p.design, w, point).t,
         length = wallLength(p.design, w),
         d = clone(p.design),
         width = p.tool === "door" ? 1 : 1.4,
@@ -520,7 +523,7 @@ export default function Plan(p: Props) {
           type: p.tool,
           offset: Math.max(
             0.05,
-            Math.min(length - width - 0.05, q.t * length - width / 2),
+            Math.min(length - width - 0.05, along - width / 2),
           ),
           width,
           height:
@@ -548,6 +551,21 @@ export default function Plan(p: Props) {
       : [];
     if ((id && !p.selectedIds.includes(id)) || e.shiftKey || !id)
       p.onSelect(id, e.shiftKey);
+    if (bulge) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = {
+        type: "bulge",
+        id: bulge,
+        point,
+        client: { x: e.clientX, y: e.clientY },
+        base: clone(p.design),
+        view,
+        ids,
+        moved: false,
+        last: p.design,
+      };
+      return;
+    }
     if (
       vertex ||
       (id &&
@@ -615,7 +633,20 @@ export default function Plan(p: Props) {
     const d = clone(t.base),
       dx = Math.round((raw.x - t.point.x) * 10) / 10,
       dy = Math.round((raw.y - t.point.y) * 10) / 10;
-    if (t.type === "vertex") {
+    if (t.type === "bulge") {
+      // Bend: the handle's distance from the chord along its normal, to the
+      // centimetre; near the chord it snaps back to straight.
+      const w = d.walls.find((w) => w.id === t.id)!,
+        [a, b] = wallPoints(d, w),
+        c = distance(a, b),
+        n = { x: -(b.y - a.y) / c, y: (b.x - a.x) / c },
+        s =
+          (raw.x - (a.x + b.x) / 2) * n.x + (raw.y - (a.y + b.y) / 2) * n.y,
+        bulge = Math.max(-c / 2, Math.min(c / 2, Math.round(s * 100) / 100));
+      if (Math.abs(bulge) < view.w * 0.012) delete w.bulge;
+      else w.bulge = bulge;
+      setSnapLabel(w.bulge ? "" : "Straight");
+    } else if (t.type === "vertex") {
       const v = d.vertices.find((v) => v.id === t.id)!;
       v.x += dx;
       v.y += dy;
@@ -637,9 +668,8 @@ export default function Plan(p: Props) {
         const o = d.openings.find((o) => o.id === id);
         if (o && !t.ids.includes(o.wallId)) {
           const host = d.walls.find((w) => w.id === o.wallId)!,
-            [a, b] = wallPoints(d, host),
-            len = distance(a, b);
-          o.offset += (dx * (b.x - a.x)) / len + (dy * (b.y - a.y)) / len;
+            along = wallPointAt(d, host, o.offset + o.width / 2);
+          o.offset += dx * along.ux + dy * along.uy;
         }
       }
       for (const v of d.vertices)
@@ -781,14 +811,11 @@ export default function Plan(p: Props) {
         {p.ghost && (
           <g className="plan-ghost" pointerEvents="none" data-testid="plan-ghost">
             {p.ghost.walls.map((w) => {
-              const [a, b] = wallPoints(p.ghost!, w);
               return (
-                <line
+                <path
                   key={w.id}
-                  x1={a.x}
-                  y1={a.y}
-                  x2={b.x}
-                  y2={b.y}
+                  d={wallPath(p.ghost!, w)}
+                  fill="none"
                   stroke="#9aa08f"
                   strokeOpacity=".35"
                   strokeWidth={w.thickness}
@@ -850,31 +877,48 @@ export default function Plan(p: Props) {
         {p.design.walls.map((w) => {
           const [a, b] = wallPoints(p.design, w),
             l = wallLength(p.design, w),
+            chord = distance(a, b),
+            arc = wallArc(p.design, w),
             selected = p.selectedIds.includes(w.id),
-            dx = ((b.y - a.y) / l) * 0.52,
-            dy = (-(b.x - a.x) / l) * 0.52;
+            dx = ((b.y - a.y) / chord) * 0.52,
+            dy = (-(b.x - a.x) / chord) * 0.52,
+            // Bend handle: the arc's midpoint (chord midpoint when straight).
+            handle = arc?.mid ?? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
           return (
             <g key={w.id}>
-              <line
+              <path
                 data-entity={w.id}
                 data-testid={w.id}
-                x1={a.x}
-                y1={a.y}
-                x2={b.x}
-                y2={b.y}
+                d={wallPath(p.design, w)}
+                fill="none"
                 stroke={selected ? "#cc8352" : "#66705d"}
                 strokeWidth={w.thickness}
                 strokeLinecap="square"
               />
-              <line
+              <path
                 data-entity={w.id}
-                x1={a.x}
-                y1={a.y}
-                x2={b.x}
-                y2={b.y}
+                d={wallPath(p.design, w)}
+                fill="none"
                 stroke="transparent"
                 strokeWidth={Math.max(0.25, w.thickness)}
               />
+              {arc ? (
+                <text
+                  className="dimensions"
+                  pointerEvents="none"
+                  x={handle.x + (handle.x - arc.o.x) / arc.r * 0.45}
+                  y={handle.y + (handle.y - arc.o.y) / arc.r * 0.45}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fontSize={textSize}
+                  fill="#727b69"
+                  paintOrder="stroke"
+                  stroke="#f8f8f2"
+                  strokeWidth=".07"
+                >
+                  {l.toFixed(2)} m
+                </text>
+              ) : (
               <g className="dimensions" pointerEvents="none">
                 <path
                   d={`M${a.x + dx * 0.6} ${a.y + dy * 0.6} L${a.x + dx * 1.35} ${a.y + dy * 1.35} M${b.x + dx * 0.6} ${b.y + dy * 0.6} L${b.x + dx * 1.35} ${b.y + dy * 1.35} M${a.x + dx} ${a.y + dy} L${b.x + dx} ${b.y + dy}`}
@@ -895,6 +939,25 @@ export default function Plan(p: Props) {
                   {l.toFixed(2)} m
                 </text>
               </g>
+              )}
+              {selected && (
+                <rect
+                  data-entity={w.id}
+                  data-bulge={w.id}
+                  data-testid="bulge-handle"
+                  x={handle.x - 0.09}
+                  y={handle.y - 0.09}
+                  width=".18"
+                  height=".18"
+                  transform={`rotate(45 ${handle.x} ${handle.y})`}
+                  fill="#fff9ed"
+                  stroke="#cb8556"
+                  strokeWidth=".035"
+                  className="bulge-handle"
+                >
+                  <title>Drag to curve the wall; drag back to the line to straighten</title>
+                </rect>
+              )}
               {selected &&
                 [a, b].map((v) => (
                   <circle
@@ -1145,8 +1208,7 @@ export default function Plan(p: Props) {
           </g>
         ))}
         {rooms.map((r) => {
-          const x = r.points.reduce((s, p) => s + p.x, 0) / r.points.length,
-            y = r.points.reduce((s, p) => s + p.y, 0) / r.points.length;
+          const { x, y } = polygonCentroid(r.points);
           return (
             <g
               key={r.id}

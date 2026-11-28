@@ -18,6 +18,9 @@ export type Wall = {
   thickness: number;
   height: number;
   material: string;
+  /** Curved wall: signed offset (m) of the arc's midpoint from the chord's
+   * midpoint, along the chord's left normal. Absent or 0 = straight. */
+  bulge?: number;
 };
 export type Opening = {
   id: string;
@@ -207,7 +210,6 @@ export const wallPoints = (d: Design, w: Wall): [Vertex, Vertex] => [
   d.vertices.find((v) => v.id === w.a)!,
   d.vertices.find((v) => v.id === w.b)!,
 ];
-export const wallLength = (d: Design, w: Wall) => distance(...wallPoints(d, w));
 export const cross = (a: Vec2, b: Vec2, c: Vec2) =>
   (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 export function projectPoint(p: Vec2, a: Vec2, b: Vec2) {
@@ -223,11 +225,155 @@ export function projectPoint(p: Vec2, a: Vec2, b: Vec2) {
     : 0;
   return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), t };
 }
+/* ---------- Wall geometry (straight or curved) ----------
+ * A wall may bow out of its chord: `bulge` is the signed distance from the
+ * chord's midpoint to the arc's midpoint along the chord's left normal
+ * (-uy, ux). |bulge| <= chord / 2 (a half circle). All wall geometry goes
+ * through these helpers so straight and curved walls behave the same. */
+export function wallArc(d: Design, w: Wall) {
+  const [a, b] = wallPoints(d, w),
+    s = w.bulge ?? 0,
+    c = distance(a, b);
+  if (!a || !b || Math.abs(s) < 1e-6 || c < 1e-9) return null;
+  const ux = (b.x - a.x) / c,
+    uy = (b.y - a.y) / c,
+    m = { x: (a.x + b.x) / 2 - uy * s, y: (a.y + b.y) / 2 + ux * s },
+    r = (c * c) / 4 / (2 * Math.abs(s)) + Math.abs(s) / 2,
+    k = Math.sign(s) * r,
+    o = { x: m.x + uy * k, y: m.y - ux * k },
+    a0 = Math.atan2(a.y - o.y, a.x - o.x),
+    angle = 4 * Math.atan((2 * Math.abs(s)) / c),
+    // Turn direction from a toward the arc midpoint.
+    dir = Math.sign(cross(o, a, m)) || 1;
+  return { o, r, a0, sweep: dir * angle, length: r * angle, mid: m, dir };
+}
+export const wallLength = (d: Design, w: Wall) =>
+  wallArc(d, w)?.length ?? distance(...wallPoints(d, w));
+/** Point and unit tangent (direction a -> b) at arc length `t` from `a`. */
+export function wallPointAt(d: Design, w: Wall, t: number) {
+  const arc = wallArc(d, w),
+    [a, b] = wallPoints(d, w);
+  if (!arc) {
+    const l = distance(a, b);
+    return {
+      x: a.x + ((b.x - a.x) / l) * t,
+      y: a.y + ((b.y - a.y) / l) * t,
+      ux: (b.x - a.x) / l,
+      uy: (b.y - a.y) / l,
+    };
+  }
+  const th = arc.a0 + arc.sweep * (t / arc.length);
+  return {
+    x: arc.o.x + arc.r * Math.cos(th),
+    y: arc.o.y + arc.r * Math.sin(th),
+    ux: -Math.sin(th) * arc.dir,
+    uy: Math.cos(th) * arc.dir,
+  };
+}
+/** Nearest point on the wall's centreline: its arc length `t` and distance. */
+export function wallProject(d: Design, w: Wall, p: Vec2) {
+  const arc = wallArc(d, w),
+    [a, b] = wallPoints(d, w);
+  if (!arc) {
+    const q = projectPoint(p, a, b),
+      l = distance(a, b);
+    return { x: q.x, y: q.y, t: q.t * l, dist: distance(p, q), interior: q.t > 0 && q.t < 1 };
+  }
+  const span = Math.abs(arc.sweep),
+    k =
+      (((arc.dir * (Math.atan2(p.y - arc.o.y, p.x - arc.o.x) - arc.a0)) %
+        (2 * Math.PI)) +
+        2 * Math.PI) %
+      (2 * Math.PI);
+  if (k <= span) {
+    const t = arc.r * k,
+      q = wallPointAt(d, w, t);
+    return { x: q.x, y: q.y, t, dist: distance(p, q), interior: k > 0 && k < span };
+  }
+  const toA = distance(p, a),
+    toB = distance(p, b);
+  return toA <= toB
+    ? { x: a.x, y: a.y, t: 0, dist: toA, interior: false }
+    : { x: b.x, y: b.y, t: arc.length, dist: toB, interior: false };
+}
+/** Centreline as points from a to b (two points for a straight wall). */
+export function wallPolyline(d: Design, w: Wall, from = 0, to?: number) {
+  const l = wallLength(d, w),
+    end = to ?? l,
+    arc = wallArc(d, w),
+    n = arc ? Math.max(2, Math.ceil(((end - from) / arc.length) * Math.max(12, arc.length / 0.15))) : 1;
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const q = wallPointAt(d, w, from + ((end - from) * i) / n);
+    return { x: q.x, y: q.y };
+  });
+}
+/** Closed outline of the wall between arc lengths s0..s1, offset ±half. */
+export function wallBand(d: Design, w: Wall, s0: number, s1: number, half: number) {
+  const n = Math.max(1, wallArc(d, w) ? Math.ceil((s1 - s0) / 0.15) : 1),
+    left: Vec2[] = [],
+    right: Vec2[] = [];
+  for (let i = 0; i <= n; i++) {
+    const q = wallPointAt(d, w, s0 + ((s1 - s0) * i) / n);
+    left.push({ x: q.x + q.uy * half, y: q.y - q.ux * half });
+    right.push({ x: q.x - q.uy * half, y: q.y + q.ux * half });
+  }
+  return [...left, ...right.reverse()];
+}
+/** Convex pieces of a wall's footprint (one per straight segment). */
+export function wallPieces(d: Design, w: Wall, pad = 0): Vec2[][] {
+  const n = wallPolyline(d, w).length - 1;
+  if (n === 1) return [wallFootprint(d, w, pad)];
+  const l = wallLength(d, w),
+    half = w.thickness / 2 + pad,
+    side = (t: number, k: number) => {
+      const q = wallPointAt(d, w, t);
+      return { x: q.x - q.uy * half * k, y: q.y + q.ux * half * k };
+    };
+  return Array.from({ length: n }, (_, i) => {
+    const t0 = (l * i) / n,
+      t1 = (l * (i + 1)) / n;
+    return [side(t0, 1), side(t1, 1), side(t1, -1), side(t0, -1)];
+  });
+}
+/** Vertices of the wall graph lying on this wall, ordered from a to b.
+ * T-junctions are only supported on straight walls. */
+export function wallNodes(d: Design, w: Wall) {
+  const [a, b] = wallPoints(d, w);
+  if (wallArc(d, w)) return [a, b];
+  return d.vertices
+    .filter((v) => distance(v, projectPoint(v, a, b)) < 1e-6)
+    .sort((u, v) => distance(a, u) - distance(a, v));
+}
+/** SVG path data of a wall's centreline (an "A" arc when curved). */
+export function wallPath(d: Design, w: Wall) {
+  const [a, b] = wallPoints(d, w),
+    arc = wallArc(d, w);
+  return arc
+    ? `M${a.x} ${a.y} A${arc.r} ${arc.r} 0 0 ${arc.dir > 0 ? 1 : 0} ${b.x} ${b.y}`
+    : `M${a.x} ${a.y} L${b.x} ${b.y}`;
+}
 export const polygonArea = (p: Vec2[]) =>
   p.reduce((a, v, i) => {
     const n = p[(i + 1) % p.length];
     return a + v.x * n.y - n.x * v.y;
   }, 0) / 2;
+/** Area-weighted centre of a polygon (a plain vertex average drifts toward
+ * densely sampled curved edges). */
+export function polygonCentroid(p: Vec2[]): Vec2 {
+  let a = 0,
+    x = 0,
+    y = 0;
+  p.forEach((v, i) => {
+    const n = p[(i + 1) % p.length],
+      k = v.x * n.y - n.x * v.y;
+    a += k;
+    x += (v.x + n.x) * k;
+    y += (v.y + n.y) * k;
+  });
+  return Math.abs(a) < 1e-12
+    ? { x: p.reduce((s, v) => s + v.x, 0) / p.length, y: p.reduce((s, v) => s + v.y, 0) / p.length }
+    : { x: x / (3 * a), y: y / (3 * a) };
+}
 export function pointInside(p: Vec2, poly: Vec2[]) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -249,26 +395,45 @@ export function detectRooms(d: Design): Room[] {
     if (!neighbors.has(a)) neighbors.set(a, []);
     if (!neighbors.get(a)!.includes(b)) neighbors.get(a)!.push(b);
   };
+  // Curved walls connect only their two endpoints; remember them per edge.
+  const curved = new Map<string, Wall>();
   for (const w of d.walls) {
     const [a, b] = wallPoints(d, w);
     if (!a || !b) continue;
-    const vs = d.vertices
-      .filter((v) => distance(v, projectPoint(v, a, b)) < 1e-6)
-      .sort((u, v) => distance(a, u) - distance(a, v));
+    const vs = wallNodes(d, w);
+    if (wallArc(d, w)) {
+      curved.set(`${w.a}|${w.b}`, w);
+      curved.set(`${w.b}|${w.a}`, w);
+    }
     for (let i = 0; i < vs.length - 1; i++) {
       connect(vs[i].id, vs[i + 1].id);
       connect(vs[i + 1].id, vs[i].id);
     }
   }
   const vertices = new Map(d.vertices.map((v) => [v.id, v]));
-  for (const [id, ns] of neighbors) {
-    const v = vertices.get(id)!;
-    ns.sort(
-      (a, b) =>
-        Math.atan2(vertices.get(a)!.y - v.y, vertices.get(a)!.x - v.x) -
-        Math.atan2(vertices.get(b)!.y - v.y, vertices.get(b)!.x - v.x),
-    );
-  }
+  /** Direction in which the edge u -> v leaves u (a curve's tangent). */
+  const leave = (u: string, v: string) => {
+    const w = curved.get(`${u}|${v}`);
+    if (w) {
+      const forward = w.a === u,
+        q = wallPointAt(d, w, forward ? 0 : wallLength(d, w));
+      return forward ? Math.atan2(q.uy, q.ux) : Math.atan2(-q.uy, -q.ux);
+    }
+    const a = vertices.get(u)!,
+      b = vertices.get(v)!;
+    return Math.atan2(b.y - a.y, b.x - a.x);
+  };
+  for (const [id, ns] of neighbors) ns.sort((a, b) => leave(id, a) - leave(id, b));
+  /** Room outline: corners plus the interior points of curved edges. */
+  const outline = (ids: string[]) =>
+    ids.flatMap((u, i) => {
+      const v = ids[(i + 1) % ids.length],
+        w = curved.get(`${u}|${v}`),
+        corner = vertices.get(u)!;
+      if (!w) return [corner];
+      const line = wallPolyline(d, w).slice(1, -1);
+      return [corner, ...(w.a === u ? line : line.reverse())];
+    });
   const visited = new Set<string>(),
     rooms: Room[] = [];
   for (const [a, ns] of neighbors)
@@ -308,7 +473,7 @@ export function detectRooms(d: Design): Room[] {
             break;
           }
       }
-      const points = ids.map((id) => vertices.get(id)!);
+      const points = outline(ids);
       const area = polygonArea(points);
       if (closed && area > 1e-5 && new Set(ids).size === ids.length) {
         const id = [...ids].sort().join(":");
@@ -376,17 +541,13 @@ export function overlapDepth(a: Vec2[], b: Vec2[]) {
 }
 export function openingPose(d: Design, o: Opening) {
   const w = d.walls.find((w) => w.id === o.wallId)!,
-    [a, b] = wallPoints(d, w),
-    l = distance(a, b),
-    ux = (b.x - a.x) / l,
-    uy = (b.y - a.y) / l;
-  return {
-    x: a.x + ux * o.offset,
-    y: a.y + uy * o.offset,
-    ux,
-    uy,
-    rotation: Math.atan2(uy, ux),
-  };
+    p = wallPointAt(d, w, o.offset);
+  // On a curved wall, frames and leaves span the chord of the opening.
+  const e = wallArc(d, w) ? wallPointAt(d, w, o.offset + o.width) : null,
+    l = e ? distance(p, e) : 1,
+    ux = e ? (e.x - p.x) / l : p.ux,
+    uy = e ? (e.y - p.y) / l : p.uy;
+  return { x: p.x, y: p.y, ux, uy, rotation: Math.atan2(uy, ux) };
 }
 export function doorRegion(d: Design, o: Opening): Vec2[] {
   const p = openingPose(d, o);
@@ -412,7 +573,9 @@ export function collisionWarnings(d: Design): Warning[] {
     const f = fs[i],
       poly = footprint(f);
     for (const w of d.walls) {
-      const n = overlapDepth(poly, wallFootprint(d, w, 0.005));
+      const n = Math.max(
+        ...wallPieces(d, w, 0.005).map((piece) => overlapDepth(poly, piece)),
+      );
       if (n >= 0)
         out.push({
           ids: [f.id, w.id],
@@ -500,6 +663,13 @@ export function validateDesign(d: Design): string[] {
     }
     if (distance(a, b) < 0.1) errors.push("Wall must be at least 0.10 m long.");
     if (
+      w.bulge !== undefined &&
+      (!finite(w.bulge) || Math.abs(w.bulge) > distance(a, b) / 2 + 1e-9)
+    )
+      errors.push(
+        "A wall can curve at most into a half circle (curve up to half its straight length).",
+      );
+    if (
       !finite(w.thickness, w.height) ||
       w.thickness < 0.06 ||
       w.thickness > 0.8 ||
@@ -512,15 +682,37 @@ export function validateDesign(d: Design): string[] {
     if (!isMaterial(w.material)) errors.push("Unknown wall material.");
   }
   if (errors.length) return errors;
+  const lines = d.walls.map((w) => wallPolyline(d, w));
   for (let i = 0; i < d.walls.length; i++)
     for (let j = i + 1; j < d.walls.length; j++) {
       const [a, b] = wallPoints(d, d.walls[i]),
         [c, e] = wallPoints(d, d.walls[j]);
-      if (properIntersection(a, b, c, e))
+      const curvedPair = lines[i].length > 2 || lines[j].length > 2;
+      if (
+        curvedPair &&
+        [d.walls[i].a, d.walls[i].b].sort().join() ===
+          [d.walls[j].a, d.walls[j].b].sort().join()
+      )
+        errors.push("Two walls cannot share both ends. Split one of them first.");
+      if (
+        lines[i].some(
+          (p, k) =>
+            k > 0 &&
+            lines[j].some(
+              (q, m) =>
+                m > 0 &&
+                properIntersection(lines[i][k - 1], p, lines[j][m - 1], q),
+            ),
+        )
+      )
         errors.push(
           "Walls cross without a junction. End a wall at the intersection to create a T-junction.",
         );
-      if (Math.abs(cross(a, b, c)) < 1e-7 && Math.abs(cross(a, b, e)) < 1e-7) {
+      if (
+        !curvedPair &&
+        Math.abs(cross(a, b, c)) < 1e-7 &&
+        Math.abs(cross(a, b, e)) < 1e-7
+      ) {
         const l = distance(a, b),
           u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l },
           t = [
@@ -545,10 +737,7 @@ export function validateDesign(d: Design): string[] {
     return p === id ? id : root(p);
   };
   for (const w of d.walls) {
-    const [a, b] = wallPoints(d, w);
-    const vs = d.vertices
-      .filter((v) => distance(v, projectPoint(v, a, b)) < 1e-6)
-      .sort((u, v) => distance(a, u) - distance(a, v));
+    const vs = wallNodes(d, w);
     for (let i = 0; i < vs.length - 1; i++) {
       const u = vs[i].id,
         v = vs[i + 1].id;
@@ -699,10 +888,13 @@ export function checked(d: Design) {
 export function updateWallLength(design: Design, id: string, length: number) {
   const d = clone(design),
     w = d.walls.find((w) => w.id === id)!;
+  // Scale the chord (and a curve's bulge) so the wall gets this length
+  // while keeping its shape; the end vertex moves along the chord.
   const [a, b] = wallPoints(d, w),
-    old = distance(a, b);
-  b.x = a.x + ((b.x - a.x) / old) * length;
-  b.y = a.y + ((b.y - a.y) / old) * length;
+    k = length / wallLength(d, w);
+  b.x = a.x + (b.x - a.x) * k;
+  b.y = a.y + (b.y - a.y) * k;
+  if (w.bulge) w.bulge *= k;
   return checked(d);
 }
 export function addWall(design: Design, start: Vec2, end: Vec2) {
@@ -713,6 +905,7 @@ export function addWall(design: Design, start: Vec2, end: Vec2) {
     const v = { ...p, id: uid("v") };
     d.vertices.push(v);
     for (const w of [...d.walls]) {
+      if (wallArc(d, w)) continue; // no T-junctions on curved walls
       const [a, b] = wallPoints(d, w),
         proj = projectPoint(p, a, b);
       if (distance(p, proj) < 0.015 && proj.t > 0 && proj.t < 1) {
@@ -859,24 +1052,10 @@ export function wallLayers(d: Design, cutaway = false) {
     const rings = slabs
       .filter((s) => s.bottom < mid && s.top > mid)
       .map((s) => {
-        const [a, b] = wallPoints(d, s.w),
-          len = distance(a, b),
-          ux = (b.x - a.x) / len,
-          uy = (b.y - a.y) / len,
-          t = s.w.thickness / 2;
-        const p = (n: number, k: number): [number, number] => [
-          a.x + ux * n - uy * k,
-          a.y + uy * n + ux * k,
-        ];
-        return [
-          [
-            p(s.start, -t),
-            p(s.end, -t),
-            p(s.end, t),
-            p(s.start, t),
-            p(s.start, -t),
-          ],
-        ] as polygonClipping.Polygon;
+        const ring = wallBand(d, s.w, s.start, s.end, s.w.thickness / 2).map(
+          (q): [number, number] => [q.x, q.y],
+        );
+        return [[...ring, ring[0]]] as polygonClipping.Polygon;
       });
     if (rings.length)
       out.push({
@@ -892,11 +1071,8 @@ function pointSegmentDistance(p: Vec2, a: Vec2, b: Vec2) {
 }
 export function canOccupy(d: Design, p: Vec2, radius = 0.18) {
   for (const w of d.walls) {
-    const [a, b] = wallPoints(d, w),
-      l = distance(a, b),
-      q = projectPoint(p, a, b),
-      t = q.t * l;
-    if (distance(p, q) >= w.thickness / 2 + radius) continue;
+    const { t, dist } = wallProject(d, w, p);
+    if (dist >= w.thickness / 2 + radius) continue;
     const portal = d.openings.find(
       (o) =>
         o.wallId === w.id &&
@@ -1133,8 +1309,13 @@ export function exportSVG(d: Design) {
       .join("") +
     d.walls
       .map((w) => {
-        const [a, b] = wallPoints(d, w);
-        return `<line data-id="${w.id}" data-length-m="${wallLength(d, w)}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#4c5548" stroke-width="${w.thickness}"/><text x="${(a.x + b.x) / 2 + 0.15}" y="${(a.y + b.y) / 2 - 0.2}" font-size=".17">${wallLength(d, w).toFixed(3)} m</text>`;
+        const [a, b] = wallPoints(d, w),
+          arc = wallArc(d, w),
+          at = arc?.mid ?? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+          label = `<text x="${at.x + 0.15}" y="${at.y - 0.2}" font-size=".17">${wallLength(d, w).toFixed(3)} m</text>`;
+        return arc
+          ? `<path data-id="${w.id}" data-length-m="${wallLength(d, w)}" d="${wallPath(d, w)}" fill="none" stroke="#4c5548" stroke-width="${w.thickness}"/>${label}`
+          : `<line data-id="${w.id}" data-length-m="${wallLength(d, w)}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#4c5548" stroke-width="${w.thickness}"/>${label}`;
       })
       .join("") +
     d.openings
@@ -1158,7 +1339,7 @@ export function exportSVG(d: Design) {
     rooms
       .map(
         (r) =>
-          `<text x="${r.points.reduce((s, p) => s + p.x, 0) / r.points.length}" y="${r.points.reduce((s, p) => s + p.y, 0) / r.points.length}" font-size=".18" text-anchor="middle" paint-order="stroke" stroke="#faf9f5" stroke-width=".06">${esc(r.name)} ${r.area.toFixed(3)} m²</text>`,
+          `<text x="${polygonCentroid(r.points).x}" y="${polygonCentroid(r.points).y}" font-size=".18" text-anchor="middle" paint-order="stroke" stroke="#faf9f5" stroke-width=".06">${esc(r.name)} ${r.area.toFixed(3)} m²</text>`,
       )
       .join("") +
     "</svg>"
