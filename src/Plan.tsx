@@ -59,6 +59,7 @@ import {
   type Warning,
 } from "./model";
 import { calibrateUnderlay, type Underlay } from "./underlay";
+import { roomType } from "./roomTypes";
 
 export type Tool =
   | "select"
@@ -1491,6 +1492,15 @@ export default function Plan(p: Props) {
               fill="url(#floor-grid)"
               pointerEvents="none"
             />
+            {roomType(p.design.roomTypes?.[r.id]) && (
+              <polygon
+                data-testid="room-type-tint"
+                points={r.points.map((p) => `${p.x},${p.y}`).join(" ")}
+                fill={roomType(p.design.roomTypes?.[r.id])!.color}
+                fillOpacity=".16"
+                pointerEvents="none"
+              />
+            )}
           </g>
         ))}
         {p.ghost && (
@@ -1890,6 +1900,9 @@ export default function Plan(p: Props) {
                 {r.name}
               </text>
               <text textAnchor="middle" y=".26" fontSize=".16" fill="#969985">
+                {roomType(p.design.roomTypes?.[r.id])
+                  ? `${roomType(p.design.roomTypes?.[r.id])!.label} · `
+                  : ""}
                 {r.area.toFixed(2)} m²
               </text>
             </g>

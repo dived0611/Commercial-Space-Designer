@@ -61,6 +61,7 @@ import {
 } from "./catalog";
 import { createExample, createStressDesign } from "./examples";
 import { clientSheetHTML } from "./sheet";
+import { ROOM_TYPES, roomType, type RoomType } from "./roomTypes";
 import {
   DOOR_STYLES,
   GROUND,
@@ -2305,6 +2306,40 @@ export default function App() {
                     <span>Objects</span>
                   </div>
                 </div>
+                {selectedRoom && (
+                  <label className="select-field">
+                    Room type
+                    <select
+                      aria-label="Room type"
+                      value={design.roomTypes?.[selectedRoom.id] ?? ""}
+                      onChange={(e) =>
+                        edit((d) => {
+                          const t = e.target.value as RoomType | "",
+                            id = selectedRoom.id;
+                          const rest = { ...d.roomTypes };
+                          if (t) rest[id] = t;
+                          else delete rest[id];
+                          d.roomTypes = rest;
+                          // An unnamed room takes its type's name ("Bedroom 2").
+                          if (t && !d.roomNames[id]) {
+                            const label = roomType(t)!.label,
+                              taken = new Set(Object.values(d.roomNames));
+                            let name: string = label;
+                            for (let n = 2; taken.has(name); n++) name = `${label} ${n}`;
+                            d.roomNames[id] = name;
+                          }
+                        })
+                      }
+                    >
+                      <option value="">Not set</option>
+                      {ROOM_TYPES.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 {selectedRoom && (
                   <label className="text-field">
                     Room name

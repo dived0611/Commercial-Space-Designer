@@ -1,4 +1,5 @@
 import { CUSTOM_MATERIALS, MATERIALS } from "./catalog";
+import { roomType } from "./roomTypes";
 import {
   designQuantities,
   detectRooms,
@@ -42,6 +43,7 @@ export function clientSheetHTML(opts: {
       area: rooms.reduce((s, r) => s + r.area, 0),
       rooms: rooms.map((r) => ({
         name: r.name,
+        type: roomType(view.roomTypes?.[r.id])?.label ?? "",
         area: r.area,
         finish: material(roomFloorMaterial(view, r.id)),
       })),
@@ -62,11 +64,19 @@ export function clientSheetHTML(opts: {
     .flatMap((f) =>
       f.rooms.map(
         (r) =>
-          `<tr>${multi ? `<td>${esc(f.name)}</td>` : ""}<td>${esc(r.name)}</td><td>${esc(r.finish)}</td><td class="n">${r.area.toFixed(2)} m²</td></tr>`,
+          `<tr>${multi ? `<td>${esc(f.name)}</td>` : ""}<td>${esc(r.name)}</td><td>${esc(r.type)}</td><td>${esc(r.finish)}</td><td class="n">${r.area.toFixed(2)} m²</td></tr>`,
       ),
     )
     .join("");
 
+  // Area per room type, e.g. "Bedroom 24.0 m² · Bathroom 6.5 m²".
+  const byType = new Map<string, number>();
+  for (const f of floors)
+    for (const r of f.rooms)
+      if (r.type) byType.set(r.type, (byType.get(r.type) ?? 0) + r.area);
+  const typeTotals = [...byType]
+    .map(([t, a]) => `${esc(t)} ${a.toFixed(1)} m²`)
+    .join(" · ");
   const costs: [string, number][] = [
     ["Furniture & fixtures", q.furniture],
     ["Floor finishes", q.floor],
@@ -103,6 +113,7 @@ export function clientSheetHTML(opts: {
   td, th { padding: 1.1mm 1.5mm; border-bottom: 0.2mm solid #e6eadc; text-align: left; }
   th { font-weight: 600; color: #6c765f; font-size: 7.5pt; }
   .n { text-align: right; white-space: nowrap; }
+  .types { margin: 1.5mm 0 0; color: #6c765f; font-size: 7.5pt; }
   .total td { border-bottom: 0; border-top: 0.5mm solid #55623f; font-weight: 700; font-size: 10.5pt; color: #3f4c31; }
   footer { grid-column: 1 / -1; color: #9aa38b; font-size: 7pt; border-top: 0.2mm solid #e6eadc; padding-top: 1.5mm; }
 </style></head>
@@ -115,9 +126,9 @@ export function clientSheetHTML(opts: {
   <section class="side">
     ${render ? `<img class="render" alt="3D view" src="${render}">` : `<div class="norender">Open the 3D view to include a render</div>`}
     <div><h2>Rooms</h2><table>
-      <tr>${multi ? "<th>Floor</th>" : ""}<th>Room</th><th>Floor finish</th><th class="n">Area</th></tr>
-      ${roomRows || `<tr><td colspan="${multi ? 4 : 3}">No closed rooms yet</td></tr>`}
-    </table></div>
+      <tr>${multi ? "<th>Floor</th>" : ""}<th>Room</th><th>Type</th><th>Floor finish</th><th class="n">Area</th></tr>
+      ${roomRows || `<tr><td colspan="${multi ? 5 : 4}">No closed rooms yet</td></tr>`}
+    </table>${typeTotals ? `<p class="types">${typeTotals}</p>` : ""}</div>
     <div><h2>Estimated budget</h2><table>
       ${costs.map(([k, v]) => `<tr><td>${k}</td><td class="n">${money(v)}</td></tr>`).join("")}
       <tr class="total"><td>Total (USD)</td><td class="n">${money(q.total)}</td></tr>

@@ -6,6 +6,7 @@ import {
   MATERIALS,
 } from "./catalog";
 import { isStair, stairHeightAt, stairKind, stairOutline } from "./stairs";
+import { isRoomType, type RoomType } from "./roomTypes";
 
 const allCatalog = () => [...CATALOG, ...CUSTOM_CATALOG];
 
@@ -72,6 +73,8 @@ export type Design = {
   /** Per-room floor finish overrides, keyed by room ID. Rooms without an
    * entry use `floorMaterial`. Optional so older project files still load. */
   roomFloors?: Record<string, string>;
+  /** What each room is used for, keyed by room ID (optional). */
+  roomTypes?: Record<string, RoomType>;
   /** Floors above the ground floor, bottom to top. The top-level geometry
    * fields above are the ground floor. Optional so older files still load. */
   levels?: Level[];
@@ -83,7 +86,7 @@ export type Design = {
 export type LevelGeometry = Pick<
   Design,
   "vertices" | "walls" | "openings" | "furniture" | "lights" | "roomNames"
-> & { roomFloors?: Record<string, string> };
+> & { roomFloors?: Record<string, string>; roomTypes?: Record<string, RoomType> };
 export type Level = LevelGeometry & { id: string; name: string };
 export type Project = {
   version: 1;
@@ -118,6 +121,7 @@ const geometryOf = (d: LevelGeometry): LevelGeometry => ({
   lights: d.lights,
   roomNames: d.roomNames,
   ...(d.roomFloors ? { roomFloors: d.roomFloors } : {}),
+  ...(d.roomTypes ? { roomTypes: d.roomTypes } : {}),
 });
 export const levelIds = (d: Design) => [
   GROUND,
@@ -129,7 +133,7 @@ export function levelView(d: Design, id: string): Design {
   const { levels, ...shared } = d,
     level = levels?.find((l) => l.id === id);
   if (!level) return shared;
-  const { roomFloors: _ground, ...rest } = shared;
+  const { roomFloors: _ground, roomTypes: _groundTypes, ...rest } = shared;
   return { ...rest, ...geometryOf(level) };
 }
 export function withLevel(base: Design, id: string, view: Design): Design {
@@ -137,7 +141,7 @@ export function withLevel(base: Design, id: string, view: Design): Design {
     levels = base.levels;
   if (!levels?.some((l) => l.id === id))
     return levels ? { ...shared, levels } : shared;
-  const { roomFloors: _view, ...sharedOnly } = shared;
+  const { roomFloors: _view, roomTypes: _viewTypes, ...sharedOnly } = shared;
   return {
     ...sharedOnly,
     ...geometryOf(base),
@@ -1577,6 +1581,14 @@ export function validateProject(value: unknown): Project {
       "Invalid room floor finishes.",
     );
     assert(
+      d.roomTypes === undefined ||
+        (d.roomTypes &&
+          typeof d.roomTypes === "object" &&
+          !Array.isArray(d.roomTypes) &&
+          Object.values(d.roomTypes).every(isRoomType)),
+      "Invalid room types.",
+    );
+    assert(
       d.levels === undefined ||
         (Array.isArray(d.levels) &&
           d.levels.every(
@@ -1599,6 +1611,10 @@ export function validateProject(value: unknown): Project {
                   Object.values(l.roomFloors).every(
                     (v) => typeof v === "string",
                   ))) &&
+              (l.roomTypes === undefined ||
+                (typeof l.roomTypes === "object" &&
+                  !Array.isArray(l.roomTypes) &&
+                  Object.values(l.roomTypes).every(isRoomType))) &&
               [
                 ...l.vertices,
                 ...l.walls,
