@@ -29,6 +29,7 @@ npm run verify:browser   # end-to-end Playwright run against a running app (FORM
 - `src/App.tsx`: owns history/project state, the toolbar, inspectors, modals, uploads, and persistence.
 - `src/catalog.ts`: built-in catalog/materials and the mutable `CUSTOM_CATALOG` / `CUSTOM_MATERIALS` globals for user uploads. `model.ts` sees custom items through these globals, so App keeps its React state and the globals in sync.
 - `src/underlay.ts`: plan image underlay (type, calibration math, downscale, storage).
+- `src/library.ts`: the project library (every project on this device): open/save/add/duplicate/delete, legacy `forma-project` migration. App autosaves through `saveProject`.
 - `src/stairs.ts`: every stair type as one local description (`stairSteps`, `stairHeightAt`, `stairOutline`, `stairPath`); 3D, plan symbol, floor opening and walking all read it. Add a stair type there, not in the renderers.
 
 ### Wall geometry (straight or curved)
@@ -49,7 +50,9 @@ These live in their own localStorage keys so large data URLs do not bloat autosa
 
 | Key                    | What                                   |
 | ---------------------- | -------------------------------------- |
-| `forma-project`        | autosaved project (the real document)  |
+| `forma-library`        | project library index (`library.ts`): current id + entries |
+| `forma-project:<id>`   | each saved project (the real documents) |
+| `forma-thumb:<id>`     | small JPEG of a project's 3D view       |
 | `forma-custom-catalog` | uploaded GLB catalog items             |
 | `forma-custom-materials` | uploaded texture finishes            |
 | `forma-underlay`       | plan image underlay (one per browser)  |

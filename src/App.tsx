@@ -61,6 +61,18 @@ import {
 } from "./catalog";
 import { createExample, createStressDesign } from "./examples";
 import { clientSheetHTML } from "./sheet";
+import {
+  addProject,
+  deleteProject,
+  duplicateProject,
+  openCurrent,
+  readLibrary,
+  readProject,
+  saveProject,
+  setCurrent,
+  thumbKey,
+  type LibraryEntry,
+} from "./library";
 import { ROOM_TYPES, roomType, type RoomType } from "./roomTypes";
 import {
   DOOR_STYLES,
@@ -222,20 +234,28 @@ function Range({
     </label>
   );
 }
-function load() {
-  try {
-    const saved = localStorage.getItem("forma-project");
-    if (saved) return importProject(saved);
-  } catch {
-    /* A bad saved project never replaces a valid starter. */
-  }
-  return createExample("cafe");
+/** "5 min ago", "3 h ago", "2 days ago" for the project list. */
+function ago(t: number) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h ago`;
+  const days = Math.round(h / 24);
+  return days === 1 ? "yesterday" : `${days} days ago`;
 }
 
 export default function App() {
+  // The project library keeps every project on this device; open its
+  // current one (migrating the old single saved project if needed).
+  const [boot] = useState(() =>
+    openCurrent(localStorage, () => createExample("cafe")),
+  );
+  const [projectId, setProjectId] = useState(boot.id),
+    [libraryEntries, setLibraryEntries] = useState<LibraryEntry[]>([]);
   const [history, setHistory] = useState<History>(() => ({
       past: [],
-      present: load(),
+      present: boot.project,
       future: [],
     })),
     [preview, setPreview] = useState<Design | null>(null),
@@ -509,7 +529,7 @@ export default function App() {
       return;
     }
     const p = clone(project),
-      d = clone(design);
+      d = clone(fullDesign); // every floor, not only the one on screen
     d.id = uid("design");
     d.name = `${design.name} / ${project.designs.length + 1}`;
     p.designs.push(d);
@@ -606,9 +626,79 @@ export default function App() {
     setExportMenu(false);
     notify("Current 3D scene captured as PNG.");
   }
-  function newProject(kind: "cafe" | "boutique" | "exhibition" | "blank") {
-    commitProject(createExample(kind));
+  /** Save a small picture of the current 3D view for the project list. */
+  async function saveThumb(id: string) {
+    const url = scene.current?.capture();
+    if (!url) return;
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const c = document.createElement("canvas"),
+        k = 320 / img.width;
+      c.width = 320;
+      c.height = Math.round(img.height * k);
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      localStorage.setItem(thumbKey(id), c.toDataURL("image/jpeg", 0.72));
+    } catch {
+      /* a missing thumbnail only shows a placeholder */
+    }
+  }
+  /** Switch the studio to another project (fresh undo history). */
+  function showProject(id: string, p: Project) {
+    setPreview(null);
     setSelected([]);
+    setLevelId(GROUND);
+    setHistory({ past: [], present: p, future: [] });
+    setProjectId(id);
+    setWalk("orbit");
+    setFitKey((k) => k + 1);
+  }
+  async function openFromLibrary(id: string) {
+    if (id === projectId) return setModal(null);
+    await saveThumb(projectId);
+    const p = readProject(localStorage, id);
+    if (!p) return notify("That project could not be read.");
+    setCurrent(localStorage, id);
+    showProject(id, p);
+    setModal(null);
+    notify(`Opened ${p.name}.`);
+  }
+  function removeFromLibrary(id: string) {
+    const entry = libraryEntries.find((e) => e.id === id);
+    if (!entry || !confirm(`Delete the project "${entry.name}"? This cannot be undone.`)) return;
+    deleteProject(localStorage, id);
+    if (id === projectId) {
+      // Open the next project, or start a fresh one when none is left.
+      const next = readLibrary(localStorage).entries[0],
+        p = next && readProject(localStorage, next.id);
+      if (next && p) showProject(next.id, p);
+      else {
+        const fresh = createExample("blank");
+        showProject(addProject(localStorage, fresh), fresh);
+      }
+    }
+    setLibraryEntries(readLibrary(localStorage).entries);
+  }
+  function duplicateInLibrary(id: string) {
+    if (duplicateProject(localStorage, id)) setLibraryEntries(readLibrary(localStorage).entries);
+  }
+  function deleteAlternative() {
+    if (project.designs.length < 2) return;
+    if (!confirm(`Delete the concept "${base.name}"? You can undo this.`)) return;
+    const p = clone(project),
+      i = p.designs.findIndex((d) => d.id === base.id);
+    p.designs.splice(i, 1);
+    p.activeDesignId = p.designs[Math.max(0, i - 1)].id;
+    commitProject(p);
+    setSelected([]);
+    setLevelId(GROUND);
+    notify("Concept deleted. Undo brings it back.");
+  }
+  async function newProject(kind: "cafe" | "boutique" | "exhibition" | "blank") {
+    await saveThumb(projectId);
+    const p = createExample(kind);
+    showProject(addProject(localStorage, p), p);
     setModal(null);
     setWalk("orbit");
     setView("split");
@@ -662,7 +752,7 @@ export default function App() {
     setSaved(false);
     const t = setTimeout(() => {
       try {
-        localStorage.setItem("forma-project", exportProject(project));
+        saveProject(localStorage, projectId, project);
         setSaved(true);
       } catch {
         notify(
@@ -671,7 +761,12 @@ export default function App() {
       }
     }, 350);
     return () => clearTimeout(t);
-  }, [project]);
+  }, [project, projectId]);
+  useEffect(() => {
+    if (modal !== "projects") return;
+    setLibraryEntries(readLibrary(localStorage).entries);
+    saveThumb(projectId).then(() => setLibraryEntries(readLibrary(localStorage).entries));
+  }, [modal]);
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(""), 6500);
@@ -987,11 +1082,10 @@ export default function App() {
           if (f) {
             try {
               const p = importProject(await f.text());
-              commitProject(p);
-              setSelected([]);
-              setWalk("orbit");
-              setFitKey((k) => k + 1);
-              notify("Project validated and restored.");
+              await saveThumb(projectId);
+              showProject(addProject(localStorage, p), p);
+              setModal(null);
+              notify("Project validated and added to Your projects.");
             } catch (err) {
               notify(`Import rejected: ${(err as Error).message}`);
             }
@@ -1165,6 +1259,16 @@ export default function App() {
           >
             <Plus size={15} />
           </button>
+          {project.designs.length > 1 && (
+            <button
+              className="add-alt"
+              title={`Delete concept "${base.name}"`}
+              aria-label="Delete concept"
+              onClick={deleteAlternative}
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
         </div>
         <button className="compare-button" onClick={() => setModal("compare")}>
           <Columns2 size={15} /> Compare
@@ -2923,8 +3027,50 @@ export default function App() {
             </button>
             {modal === "projects" ? (
               <>
-                <span className="eyebrow">FORMA / YOUR NEXT CHAPTER</span>
+                <span className="eyebrow">FORMA / YOUR WORKSPACE</span>
                 <h1>Great spaces start here.</h1>
+                {libraryEntries.length > 0 && (
+                  <>
+                    <div className="section-label library-label">YOUR PROJECTS</div>
+                    <div className="project-list" data-testid="project-list">
+                      {libraryEntries.map((e) => {
+                        const thumb = localStorage.getItem(thumbKey(e.id));
+                        return (
+                          <div
+                            key={e.id}
+                            className={`project-card ${e.id === projectId ? "current" : ""}`}
+                            data-testid="project-card"
+                          >
+                            <button className="project-open" onClick={() => openFromLibrary(e.id)}>
+                              {thumb ? (
+                                <img src={thumb} alt="" />
+                              ) : (
+                                <span className="project-thumb-empty">
+                                  <Box size={22} />
+                                </span>
+                              )}
+                              <strong>{e.name}</strong>
+                              <small>
+                                {ago(e.updatedAt)} · {e.floors} {e.floors === 1 ? "floor" : "floors"} ·{" "}
+                                {e.area.toFixed(0)} m²
+                              </small>
+                              {e.id === projectId && <em>Open now</em>}
+                            </button>
+                            <div className="project-actions">
+                              <button title="Duplicate project" aria-label={`Duplicate ${e.name}`} onClick={() => duplicateInLibrary(e.id)}>
+                                <Copy size={13} />
+                              </button>
+                              <button title="Delete project" aria-label={`Delete ${e.name}`} onClick={() => removeFromLibrary(e.id)}>
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="section-label">START SOMETHING NEW</div>
+                  </>
+                )}
                 <p className="modal-intro">
                   A place to gather, discover, or make an impression. Choose a
                   starting point and make it yours.
@@ -3010,8 +3156,8 @@ export default function App() {
                   </button>
                 </div>
                 <p className="microcopy">
-                  Your current project stays in undo history. Export JSON for a
-                  permanent copy before starting a new one.
+                  Every project you start is kept in Your projects on this
+                  device. Export JSON for a portable backup.
                 </p>
               </>
             ) : modal === "compare" ? (
