@@ -7,6 +7,7 @@ import {
   MATERIALS,
   BED_BATH_IDS,
   KITCHEN_IDS,
+  LIVING_IDS,
 } from "./catalog";
 import { isStair, stairKind, stairPath, stairSteps, type StairKind } from "./stairs";
 
@@ -278,6 +279,171 @@ function KitchenSymbol({
       )}
     </>
   );
+}
+/** Plan symbol of a living-room or dining item (front = +y, back = -y). */
+function LivingSymbol({
+  id,
+  w,
+  d,
+  color,
+  stroke,
+}: {
+  id: string;
+  w: number;
+  d: number;
+  color: string;
+  stroke: string;
+}) {
+  const line = "#8f8672",
+    fill = (o = 0.6) => ({ fill: color, fillOpacity: o, stroke, strokeWidth: ".024" });
+  if (id === "sidetable" || id === "rugRound")
+    return (
+      <>
+        <circle r={w / 2} {...fill(id === "rugRound" ? 0.45 : 0.6)} />
+        {id === "rugRound" && <circle r={w / 2 - 0.12} fill="none" stroke={line} strokeWidth=".012" />}
+      </>
+    );
+  if (id === "sofa3")
+    return (
+      <>
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} rx=".06" {...fill()} />
+        <rect x={-w / 2 + 0.16} y={-d / 2} width={w - 0.32} height=".2" fill={color} stroke={line} strokeWidth=".012" />
+        {[1, 2].map((i) => (
+          <path key={i} d={`M${-w / 2 + 0.16 + ((w - 0.32) * i) / 3} ${-d / 2 + 0.2} V${d / 2}`} stroke={line} strokeWidth=".012" />
+        ))}
+      </>
+    );
+  if (id === "sofaL") {
+    const sd = 0.95;
+    return (
+      <>
+        <path
+          d={`M${-w / 2} ${-d / 2} H${w / 2} V${d / 2} H${w / 2 - sd} V${-d / 2 + sd} H${-w / 2} Z`}
+          {...fill()}
+        />
+        <path d={`M${-w / 2 + 0.16} ${-d / 2 + 0.2} H${w / 2 - 0.2} V${d / 2 - 0.14}`} fill="none" stroke={line} strokeWidth=".012" />
+        {[1, 2].map((i) => (
+          <path key={i} d={`M${-w / 2 + 0.16 + ((w - sd - 0.16) * i) / 3} ${-d / 2 + 0.2} V${-d / 2 + sd}`} stroke={line} strokeWidth=".012" />
+        ))}
+      </>
+    );
+  }
+  if (id === "tvunit")
+    return (
+      <>
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} {...fill()} />
+        <rect x="-.62" y={-0.09} width="1.24" height=".05" fill="#2a2d2b" />
+        <text y=".14" textAnchor="middle" fontSize=".13" fontWeight="600" fill="#6b6f62">
+          TV
+        </text>
+      </>
+    );
+  if (id === "bookcase")
+    return (
+      <>
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} {...fill()} />
+        {Array.from({ length: 9 }, (_, i) => -w / 2 + 0.1 + (i * (w - 0.2)) / 8).map((x) => (
+          <path key={x} d={`M${x} ${-d / 2 + 0.04} V${d / 2 - 0.04}`} stroke={line} strokeWidth=".01" />
+        ))}
+      </>
+    );
+  if (id === "dtable4" || id === "dtable6")
+    return (
+      <>
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} rx=".02" {...fill(0.55)} />
+        <ellipse rx=".14" ry=".1" fill="#9aa886" fillOpacity=".7" />
+      </>
+    );
+  // coffee table, sideboard
+  return (
+    <>
+      <rect x={-w / 2} y={-d / 2} width={w} height={d} rx=".02" {...fill()} />
+      {id === "coffee" && <rect x={-w / 2 + 0.05} y={-d / 2 + 0.05} width={w - 0.1} height={d - 0.1} fill="none" stroke={line} strokeWidth=".01" strokeDasharray=".04 .03" />}
+      {id === "sideboard" && <path d={`M${-w / 2 + 0.03} ${d / 2 - 0.05} H${w / 2 - 0.03}`} stroke={line} strokeWidth=".012" />}
+    </>
+  );
+}
+/** Catalog card picture of a living-room or dining item. */
+function LivingGlyph({ id }: { id: string }) {
+  const edge = "#7d7f74",
+    fabric = "#b3ad99",
+    light = "#cfc9b6",
+    oak = "#c9a77b",
+    iso = (fill: string, d: string, k?: number) => <path key={k} d={d} fill={fill} stroke={edge} strokeWidth="1.2" />;
+  switch (id) {
+    case "sofa3":
+    case "sofaL":
+      return (
+        <>
+          <ellipse cx="50" cy="64" rx="34" ry="5" fill="#373e2b" opacity=".07" />
+          {iso(fabric, "m10 30 44-16 30 12v14L40 58 10 46Z")}
+          {iso(light, "m14 42 40-14 26 10-40 15Z")}
+          {iso(fabric, "M10 46v10l30 14 44-18V40L40 58Z")}
+          {id === "sofaL" && iso(light, "m54 52 26-10 10 4v8L64 64Z")}
+          {[0, 1, 2].map((i) => iso(light, `m${18 + i * 13} ${27 - i * 5}l11-4v10l-11 4Z`, i))}
+        </>
+      );
+    case "tvunit":
+      return (
+        <>
+          {iso("#2a2d2b", "m24 8 48-8v30l-48 8Z")}
+          {iso(oak, "m12 46 50-14 28 10v12L40 68 12 56Z")}
+          {iso("#d9c4a2", "m12 46 28 12 50-16")}
+        </>
+      );
+    case "bookcase":
+      return (
+        <>
+          {iso(oak, "m30 6 24-6 18 6v60L50 72 30 64Z")}
+          {[14, 26, 38, 50].map((y, i) => (
+            <path key={i} d={`m30 ${y} 20 8 22-6`} fill="none" stroke={edge} />
+          ))}
+          {[9, 21, 33, 45].map((y, i) => (
+            <path key={y} d={`M${34 + (i % 2) * 6} ${y + 2}v6m3 1v-6m3 1v6`} stroke={["#7c8466", "#8e6a52", "#c0ad91", "#7c8466"][i]} strokeWidth="2.2" />
+          ))}
+        </>
+      );
+    case "rugRound":
+      return (
+        <>
+          <ellipse cx="50" cy="44" rx="38" ry="16" fill="#cdbb98" stroke="#a99474" strokeWidth="1.5" />
+          <ellipse cx="50" cy="44" rx="30" ry="12" fill="none" stroke="#b39e78" strokeWidth="1.2" />
+        </>
+      );
+    case "sidetable":
+      return (
+        <>
+          <ellipse cx="50" cy="22" rx="16" ry="6" fill={oak} stroke={edge} strokeWidth="1.2" />
+          <path d="M50 26v38" stroke="#3e4239" strokeWidth="2.5" />
+          <ellipse cx="50" cy="64" rx="12" ry="4" fill="#3e4239" />
+        </>
+      );
+    case "dtable4":
+    case "dtable6":
+      return (
+        <>
+          {iso(oak, id === "dtable6" ? "m6 34 56-20 32 12-56 20Z" : "m14 34 46-16 28 11-46 17Z")}
+          <path d={id === "dtable6" ? "M12 38v26M38 48v24M88 30v24M60 20v22" : "M20 38v24M42 46v24M82 31v24M58 22v20"} stroke="#9c7b56" strokeWidth="2.5" />
+          <ellipse cx="50" cy="29" rx="6" ry="3" fill="#9aa886" />
+        </>
+      );
+    case "sideboard":
+      return (
+        <>
+          {iso(oak, "m10 30 50-16 30 10v26L40 66 10 54Z")}
+          <path d="m10 30 30 12 50-18M40 42v24M20 34v24M30 38v24" fill="none" stroke={edge} />
+          <path d="M60 10v-8" stroke="#a99474" strokeWidth="5" />
+        </>
+      );
+    default: // coffee
+      return (
+        <>
+          {iso(oak, "m12 38 46-16 30 11-46 17Z")}
+          <path d="M16 41v16M44 51v16M84 36v16M58 25v14" stroke="#3e4239" strokeWidth="2" />
+          {iso("#7c8466", "m50 33 10-4 8 3-10 4Z")}
+        </>
+      );
+  }
 }
 /** Plan symbol of a bedroom or bathroom item (front = +y, back = -y). */
 function BedBathSymbol({
@@ -669,6 +835,8 @@ export function ItemGlyph({
             </>
           )}
         </>
+      ) : LIVING_IDS.has(id) ? (
+        <LivingGlyph id={id} />
       ) : BED_BATH_IDS.has(id) ? (
         <BedBathGlyph id={id} />
       ) : KITCHEN_IDS.has(id) ? (
@@ -1535,7 +1703,15 @@ export default function Plan(p: Props) {
                 strokeWidth=".025"
                 strokeDasharray={warning ? ".08 .04" : undefined}
               />
-              {BED_BATH_IDS.has(id) ? (
+              {LIVING_IDS.has(id) ? (
+                <LivingSymbol
+                  id={id}
+                  w={s.width}
+                  d={s.depth}
+                  color={c?.color ?? "#a7a08c"}
+                  stroke={stroke}
+                />
+              ) : BED_BATH_IDS.has(id) ? (
                 <BedBathSymbol
                   id={id}
                   w={s.width}

@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import polygonClipping from "polygon-clipping";
-import { BED_BATH_IDS, CATALOG, KITCHEN_IDS, MATERIALS } from "./catalog";
+import { BED_BATH_IDS, CATALOG, KITCHEN_IDS, LIVING_IDS, MATERIALS } from "./catalog";
 import { isStair, stairKind, stairSteps } from "./stairs";
 import {
   canOccupy,
@@ -500,6 +500,101 @@ export default function Scene3D(props: Props) {
         for (let x = -w / 2; x <= w / 2; x += 0.115)
           box(g, 0.045, h, 0.09, x, h / 2, 0, oak);
         box(g, w + 0.1, 0.06, 0.36, 0, 0.03, 0, dark);
+      } else if (LIVING_IDS.has(id)) {
+        // Living room and dining. Seats and screens face +z, backs at -z.
+        const cushion = mat(c.color, 0.95),
+          cushionLight = mat("#bdb6a2", 0.95),
+          screen = mat("#15181a", 0.2, 0.3);
+        /** Sofa block along x from x0 to x1 with its back toward -z at bz. */
+        const seatRun = (x0: number, x1: number, z0: number, z1: number) => {
+          box(g, x1 - x0, 0.22, z1 - z0, (x0 + x1) / 2, 0.2, (z0 + z1) / 2, cushion, 0.04);
+          const n = Math.max(1, Math.round((x1 - x0) / 0.75));
+          for (let i = 0; i < n; i++) {
+            const cw = (x1 - x0) / n;
+            box(g, cw - 0.02, 0.13, z1 - z0 - 0.12, x0 + cw * (i + 0.5), 0.375, (z0 + z1) / 2 + 0.05, cushionLight, 0.05);
+          }
+        };
+        const legs = (x: number, z: number) => box(g, 0.04, 0.09, 0.04, x, 0.045, z, dark);
+        if (id === "sofa3") {
+          seatRun(-w / 2 + 0.16, w / 2 - 0.16, -d / 2 + 0.2, d / 2);
+          box(g, w, h - 0.09, 0.2, 0, 0.09 + (h - 0.09) / 2, -d / 2 + 0.1, cushion, 0.05);
+          for (const x of [-1, 1]) box(g, 0.16, 0.6, d, x * (w / 2 - 0.08), 0.39, 0, cushion, 0.05);
+          for (let i = 0; i < 3; i++)
+            box(g, (w - 0.36) / 3 - 0.04, 0.38, 0.14, -w / 2 + 0.18 + ((w - 0.36) / 3) * (i + 0.5), 0.62, -d / 2 + 0.27, cushionLight, 0.06);
+          for (const x of [-1, 1]) for (const z of [-1, 1]) legs(x * (w / 2 - 0.08), z * (d / 2 - 0.08));
+        } else if (id === "sofaL") {
+          const sd = 0.95;
+          // Back run along -z, chaise along +x toward the front.
+          seatRun(-w / 2 + 0.16, w / 2 - sd, -d / 2 + 0.2, -d / 2 + sd);
+          box(g, sd - 0.2, 0.22, d - 0.2, w / 2 - sd / 2 - 0.1, 0.2, 0.1, cushion, 0.04);
+          box(g, sd - 0.3, 0.13, d - 0.36, w / 2 - sd / 2 - 0.1, 0.375, 0.13, cushionLight, 0.05);
+          box(g, w, h - 0.09, 0.2, 0, 0.09 + (h - 0.09) / 2, -d / 2 + 0.1, cushion, 0.05);
+          box(g, 0.2, h - 0.09, d, w / 2 - 0.1, 0.09 + (h - 0.09) / 2, 0, cushion, 0.05);
+          box(g, 0.16, 0.6, sd, -w / 2 + 0.08, 0.39, -d / 2 + sd / 2, cushion, 0.05);
+          box(g, sd, 0.5, 0.14, w / 2 - sd / 2, 0.34, d / 2 - 0.07, cushion, 0.05);
+          for (let i = 0; i < 3; i++)
+            box(g, 0.5, 0.38, 0.14, -w / 2 + 0.5 + i * 0.6, 0.62, -d / 2 + 0.27, cushionLight, 0.06);
+          for (const [x, z] of [[-w / 2 + 0.08, -d / 2 + 0.08], [-w / 2 + 0.08, -d / 2 + sd - 0.08], [w / 2 - 0.08, -d / 2 + 0.08], [w / 2 - 0.08, d / 2 - 0.08], [w / 2 - sd + 0.08, d / 2 - 0.08]] as const)
+            legs(x, z);
+        } else if (id === "coffee") {
+          box(g, w, 0.04, d, 0, h - 0.02, 0, oak, 0.01);
+          box(g, w - 0.1, 0.025, d - 0.1, 0, 0.12, 0, oak);
+          for (const x of [-1, 1]) for (const z of [-1, 1]) box(g, 0.035, h - 0.04, 0.035, x * (w / 2 - 0.06), (h - 0.04) / 2, z * (d / 2 - 0.06), dark);
+          box(g, 0.24, 0.035, 0.17, 0.25, h + 0.017, 0.02, mat("#7c8466")); // books
+          cyl(g, 0.06, 0.05, 0.1, -0.28, h + 0.05, 0, stone);
+        } else if (id === "sidetable") {
+          cyl(g, w / 2, w / 2, 0.03, 0, h - 0.015, 0, oak);
+          cyl(g, 0.018, 0.018, h - 0.03, 0, (h - 0.03) / 2, 0, m);
+          cyl(g, 0.16, 0.18, 0.02, 0, 0.01, 0, m);
+        } else if (id === "tvunit") {
+          const unitH = 0.5;
+          box(g, w, unitH - 0.08, d, 0, 0.08 + (unitH - 0.08) / 2, 0, m, 0.01);
+          for (const x of [-1, 1]) for (const z of [-1, 1]) box(g, 0.035, 0.08, 0.035, x * (w / 2 - 0.06), 0.04, z * (d / 2 - 0.06), dark);
+          for (let i = 0; i < 3; i++) box(g, w / 3 - 0.03, unitH - 0.14, 0.012, -w / 3 + (i * w) / 3, 0.08 + (unitH - 0.08) / 2, d / 2 + 0.004, oak);
+          box(g, 0.3, 0.012, 0.18, 0, unitH + 0.006, -0.02, dark); // TV foot
+          box(g, 0.04, 0.12, 0.04, 0, unitH + 0.07, -0.05, dark);
+          box(g, 1.23, 0.71, 0.04, 0, unitH + 0.12 + 0.355, -0.05, dark); // 55" frame
+          box(g, 1.2, 0.68, 0.004, 0, unitH + 0.12 + 0.355, -0.028, screen);
+          box(g, 0.12, 0.2, 0.12, w / 2 - 0.15, unitH + 0.1, 0, stone); // speaker
+          pot(g, -w / 2 + 0.18, unitH, 0, 0.2);
+        } else if (id === "bookcase") {
+          for (const x of [-1, 1]) box(g, 0.035, h, d, x * (w / 2 - 0.0175), h / 2, 0, m);
+          box(g, w, h, 0.015, 0, h / 2, -d / 2 + 0.0075, oak);
+          for (let i = 0; i < 6; i++) {
+            const y = 0.04 + i * ((h - 0.06) / 5);
+            box(g, w - 0.07, 0.03, d, 0, y, 0, m);
+            if (i === 5) continue;
+            for (let j = 0; j < 6; j++) {
+              const x = -w / 2 + 0.09 + j * ((w - 0.18) / 5);
+              if ((i + j) % 4 === 3) pot(g, x, y + 0.015, 0, 0.18);
+              else if ((i + j) % 4 !== 1)
+                box(g, 0.035, 0.22 + ((i + j) % 3) * 0.02, d - 0.1, x, y + 0.13, 0, mat(["#7c8466", "#c0ad91", "#8e6a52", "#e3d7bc"][(i * 2 + j) % 4]));
+            }
+          }
+        } else if (id === "rugRound") {
+          cyl(g, w / 2, w / 2, h, 0, h / 2, 0, m);
+          cyl(g, w / 2 - 0.12, w / 2 - 0.12, h + 0.002, 0, h / 2, 0, mat("#bba57f", 0.98));
+        } else if (id === "dtable4" || id === "dtable6") {
+          box(g, w, 0.045, d, 0, h - 0.0225, 0, oak, 0.012);
+          for (const x of [-1, 1])
+            for (const z of [-1, 1]) {
+              const leg = box(g, 0.055, h - 0.045, 0.055, x * (w / 2 - 0.12), (h - 0.045) / 2, z * (d / 2 - 0.1), oak);
+              leg.rotation.z = x * 0.04;
+            }
+          box(g, w - 0.3, 0.07, 0.025, 0, h - 0.08, -d / 2 + 0.1, oak);
+          box(g, w - 0.3, 0.07, 0.025, 0, h - 0.08, d / 2 - 0.1, oak);
+          pot(g, 0, h, 0, 0.28);
+        } else if (id === "sideboard") {
+          box(g, w, h - 0.12, d, 0, 0.12 + (h - 0.12) / 2, 0, m, 0.01);
+          for (const x of [-1, 1]) for (const z of [-1, 1]) box(g, 0.035, 0.12, 0.035, x * (w / 2 - 0.06), 0.06, z * (d / 2 - 0.06), dark);
+          for (let i = 0; i < 3; i++) {
+            const x = -w / 3 + (i * w) / 3;
+            box(g, w / 3 - 0.02, h - 0.17, 0.012, x, 0.12 + (h - 0.12) / 2, d / 2 + 0.004, oak);
+            box(g, 0.014, 0.12, 0.02, x + w / 6 - 0.06, 0.12 + (h - 0.12) / 2, d / 2 + 0.014, brass);
+          }
+          cyl(g, 0.07, 0.05, 0.28, -w / 2 + 0.25, h + 0.14, 0, stone);
+          box(g, 0.4, 0.3, 0.02, w / 2 - 0.4, h + 0.15, -d / 2 + 0.06, mat("#c0ad91"));
+        }
       } else if (BED_BATH_IDS.has(id)) {
         // Bedroom and bathroom. Fronts face +z; backs against the wall at -z.
         const linen = mat("#ece6da", 0.95),

@@ -360,6 +360,31 @@ CATALOG.push(
   room("Bathroom", "bathtub", "Bathtub", [1.7, 0.75, 0.58], 118000, "#f2f1ec", "Acrylic / wall-side tap"),
   room("Bathroom", "towelrad", "Towel radiator", [0.5, 0.1, 1.4], 24000, "#d7dad6", "Chrome ladder / wall-hung", 0.2),
 );
+// Living room and dining: seats and screens face +z, backs at -z.
+const living = (
+  category: "Living" | "Dining",
+  id: string,
+  name: string,
+  [width, depth, height]: [number, number, number],
+  price: number,
+  color: string,
+  description: string,
+): CatalogItem => ({ id, name, category, width, depth, height, price, color, description });
+CATALOG.push(
+  living("Living", "sofa3", "Three-seat sofa", [2.2, 0.95, 0.85], 189000, "#a7a08c", "Deep seat / linen upholstery"),
+  living("Living", "sofaL", "Corner sofa", [2.8, 2.0, 0.85], 289000, "#a7a08c", "L-shaped / chaise on the right"),
+  living("Living", "coffee", "Coffee table", [1.1, 0.6, 0.4], 39000, "#b9976d", "Oak top / lower shelf"),
+  living("Living", "sidetable", "Side table", [0.45, 0.45, 0.55], 16000, "#3e4239", "Round / steel and oak"),
+  living("Living", "tvunit", "TV unit with TV", [1.8, 0.42, 1.25], 135000, "#b9976d", "Low oak cabinet / 55-inch screen"),
+  living("Living", "bookcase", "Bookcase", [1.0, 0.35, 2.0], 56000, "#b9976d", "Five shelves / books and plants"),
+  living("Living", "rugRound", "Round rug", [2.0, 2.0, 0.012], 38000, "#cdbb98", "Hand-tufted wool"),
+  living("Dining", "dtable4", "Dining table for 4", [1.4, 0.85, 0.75], 89000, "#b9976d", "Solid oak / tapered legs"),
+  living("Dining", "dtable6", "Dining table for 6", [2.0, 0.95, 0.75], 129000, "#b9976d", "Solid oak / tapered legs"),
+  living("Dining", "sideboard", "Sideboard", [1.6, 0.45, 0.8], 98000, "#b9976d", "Three doors / brass handles"),
+);
+export const LIVING_IDS = new Set(
+  CATALOG.filter((c) => c.category === "Living" || c.category === "Dining").map((c) => c.id),
+);
 export const BED_BATH_IDS = new Set(
   CATALOG.filter((c) => c.category === "Bedroom" || c.category === "Bathroom").map((c) => c.id),
 );
