@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import polygonClipping from "polygon-clipping";
-import { BED_BATH_IDS, CATALOG, KITCHEN_IDS, LIVING_IDS, MATERIALS } from "./catalog";
+import { BED_BATH_IDS, CATALOG, KITCHEN_IDS, LIVING_IDS, MATERIALS, WALL_DECOR_IDS } from "./catalog";
 import { isStair, stairKind, stairSteps } from "./stairs";
 import {
   canOccupy,
@@ -505,6 +505,43 @@ export default function Scene3D(props: Props) {
         for (let x = -w / 2; x <= w / 2; x += 0.115)
           box(g, 0.045, h, 0.09, x, h / 2, 0, oak);
         box(g, w + 0.1, 0.06, 0.36, 0, 0.03, 0, dark);
+      } else if (WALL_DECOR_IDS.has(id)) {
+        // Thin wall pieces: the back (-z) sits on the wall face.
+        const bottom = c.mount ?? 0,
+          ch = h - bottom,
+          cy = bottom + ch / 2,
+          fabric = mat(c.color, 0.97);
+        if (id === "curtains") {
+          box(g, w + 0.2, 0.03, 0.03, 0, h - 0.06, 0, brass); // rod
+          for (const x of [-1, 1]) cyl(g, 0.025, 0.025, 0.05, x * (w / 2 + 0.1), h - 0.06, 0, brass);
+          // Two pleated panels drawn back to the sides.
+          const folds = 7,
+            pw = w * 0.32;
+          for (const side of [-1, 1])
+            for (let i = 0; i < folds; i++) {
+              const x = side * (w / 2 - pw / 2) + ((i - (folds - 1) / 2) * pw) / folds,
+                z = i % 2 ? 0.025 : -0.015;
+              box(g, pw / folds + 0.012, h - 0.12, 0.03, x, (h - 0.12) / 2 + 0.02, z, fabric);
+            }
+        } else if (id === "blind") {
+          box(g, w + 0.04, 0.08, d, 0, h - 0.04, 0, mat("#f1efe8", 0.5)); // cassette
+          box(g, w, ch - 0.1, 0.008, 0, bottom + (ch - 0.1) / 2, d / 2 - 0.02, fabric);
+          box(g, w, 0.025, 0.025, 0, bottom, d / 2 - 0.02, mat("#d7dad6", 0.3, 0.6));
+        } else if (id === "mirrorWall" || id === "artwork") {
+          box(g, w, ch, d, 0, cy, 0, m);
+          if (id === "mirrorWall") box(g, w - 0.08, ch - 0.08, 0.006, 0, cy, d / 2, mat("#cfdcde", 0.12, 0.15));
+          else {
+            box(g, w - 0.1, ch - 0.1, 0.006, 0, cy, d / 2, mat("#f1ede2", 0.9));
+            for (const [x, y, sw, sh, col] of [[-0.18, 0.12, 0.34, 0.3, "#c47a52"], [0.14, -0.05, 0.3, 0.42, "#7c8466"], [-0.05, -0.2, 0.5, 0.12, "#d9b77a"]] as const)
+              box(g, sw * (w - 0.1), sh * (ch - 0.1), 0.004, x * w, cy + y * ch, d / 2 + 0.004, mat(col, 0.9));
+          }
+        } else if (id === "mirrorRound") {
+          const r = Math.min(w, ch) / 2,
+            frame = cyl(g, r, r, d, 0, cy, 0, m);
+          frame.rotation.x = Math.PI / 2;
+          const glassDisc = cyl(g, r - 0.035, r - 0.035, 0.006, 0, cy, d / 2, mat("#cfdcde", 0.12, 0.15));
+          glassDisc.rotation.x = Math.PI / 2;
+        }
       } else if (LIVING_IDS.has(id)) {
         // Living room and dining. Seats and screens face +z, backs at -z.
         const cushion = mat(c.color, 0.95),

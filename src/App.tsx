@@ -1196,6 +1196,7 @@ export default function App() {
                     "Displays",
                     "Partitions",
                     "Decor",
+                    "Wall decor",
                     "Living",
                     "Dining",
                     "Kitchen",

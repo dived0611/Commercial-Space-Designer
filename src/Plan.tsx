@@ -8,6 +8,7 @@ import {
   BED_BATH_IDS,
   KITCHEN_IDS,
   LIVING_IDS,
+  WALL_DECOR_IDS,
 } from "./catalog";
 import { isStair, stairKind, stairPath, stairSteps, type StairKind } from "./stairs";
 
@@ -348,6 +349,90 @@ function KitchenSymbol({
       )}
     </>
   );
+}
+/** Plan symbol of a curtain, blind, mirror or artwork (back on the wall). */
+function WallDecorSymbol({ id, w, d, stroke }: { id: string; w: number; d: number; stroke: string }) {
+  if (id === "curtains")
+    return (
+      <>
+        <path d={`M${-w / 2 - 0.1} ${-d / 2 + 0.01} H${w / 2 + 0.1}`} stroke="#b39a62" strokeWidth=".02" />
+        {[-1, 1].map((side) => (
+          <path
+            key={side}
+            d={Array.from({ length: 8 }, (_, i) => {
+              const x = side * (w / 2 - w * 0.32) + side * ((i + 0.5) * w * 0.32) / 8;
+              return `${i ? "L" : "M"}${x} ${i % 2 ? d / 2 : -d / 4}`;
+            }).join(" ")}
+            fill="none"
+            stroke={stroke}
+            strokeWidth=".02"
+          />
+        ))}
+      </>
+    );
+  return (
+    <rect
+      x={-w / 2}
+      y={-d / 2}
+      width={w}
+      height={d}
+      rx={id === "mirrorRound" ? d / 2 : 0}
+      fill={id.startsWith("mirror") ? "#cfdcde" : id === "blind" ? "#e6dfcf" : "#3e4239"}
+      stroke={stroke}
+      strokeWidth=".016"
+    />
+  );
+}
+/** Catalog card picture of a wall decor item. */
+function WallDecorGlyph({ id }: { id: string }) {
+  const edge = "#7d7f74";
+  switch (id) {
+    case "curtains":
+      return (
+        <>
+          <path d="M14 8h72" stroke="#b39a62" strokeWidth="2.5" />
+          {[0, 1].map((k) => (
+            <path key={k} d={k ? "M66 10h18v58H70q4-30-4-58Z" : "M16 10h18q-8 28-4 58H16Z"} fill="#cfc3a8" stroke={edge} strokeWidth="1.2" />
+          ))}
+          <path d="M22 12v54M28 12v54M72 12v54M78 12v54" stroke="#b9ad92" strokeWidth=".8" />
+        </>
+      );
+    case "blind":
+      return (
+        <>
+          <path d="M18 8h64v6H18Z" fill="#f1efe8" stroke={edge} strokeWidth="1.2" />
+          <path d="M20 14h60v36H20Z" fill="#e6dfcf" stroke={edge} strokeWidth="1" />
+          <path d="M20 50h60" stroke="#9aa09a" strokeWidth="2" />
+          <path d="M70 14v24" stroke="#9aa09a" strokeWidth=".8" />
+        </>
+      );
+    case "mirrorRound":
+      return (
+        <>
+          <circle cx="50" cy="36" r="26" fill="#b39a62" />
+          <circle cx="50" cy="36" r="22" fill="#d6e2e3" />
+          <path d="M38 26l10-8" stroke="#fff" strokeWidth="2.5" opacity=".7" />
+        </>
+      );
+    case "artwork":
+      return (
+        <>
+          <path d="M26 10h48v54H26Z" fill="#3e4239" />
+          <path d="M30 14h40v46H30Z" fill="#f1ede2" />
+          <path d="M33 18h16v16H33Z" fill="#c47a52" />
+          <path d="M52 28h14v26H52Z" fill="#7c8466" />
+          <path d="M34 50h22v6H34Z" fill="#d9b77a" />
+        </>
+      );
+    default:
+      return (
+        <>
+          <path d="M36 4h28v66H36Z" fill="#b9976d" />
+          <path d="M40 8h20v58H40Z" fill="#d6e2e3" />
+          <path d="M44 16l10-8" stroke="#fff" strokeWidth="2.5" opacity=".7" />
+        </>
+      );
+  }
 }
 /** Plan symbol of a living-room or dining item (front = +y, back = -y). */
 function LivingSymbol({
@@ -904,6 +989,8 @@ export function ItemGlyph({
             </>
           )}
         </>
+      ) : WALL_DECOR_IDS.has(id) ? (
+        <WallDecorGlyph id={id} />
       ) : LIVING_IDS.has(id) ? (
         <LivingGlyph id={id} />
       ) : BED_BATH_IDS.has(id) ? (
@@ -1165,12 +1252,17 @@ export default function Plan(p: Props) {
     if (p.tool === "furniture") {
       const d = clone(p.design),
         q = snap(point),
+        item = [...CATALOG, ...CUSTOM_CATALOG].find((c) => c.id === p.placeId),
+        // Wall pieces snap to the nearest wall, back against it.
+        face = item?.wall ? nearestWallFace(p.design, point, 1.2) : null,
         f = {
           id: uid("f"),
           catalogId: p.placeId,
-          x: q.x,
-          y: q.y,
-          rotation: 0,
+          x: face ? face.x + face.nx * ((item?.depth ?? 0) / 2 + 0.005) : q.x,
+          y: face ? face.y + face.ny * ((item?.depth ?? 0) / 2 + 0.005) : q.y,
+          rotation: face
+            ? Math.round(((Math.atan2(-face.nx, face.ny) * 180) / Math.PI) * 100) / 100
+            : 0,
           // A staircase rises exactly to the floor above.
           ...(isStair(p.placeId) ? { height: floorToFloor(p.design) } : {}),
         };
@@ -1771,7 +1863,9 @@ export default function Plan(p: Props) {
                 strokeWidth=".025"
                 strokeDasharray={warning ? ".08 .04" : undefined}
               />
-              {LIVING_IDS.has(id) ? (
+              {WALL_DECOR_IDS.has(id) ? (
+                <WallDecorSymbol id={id} w={s.width} d={s.depth} stroke={stroke} />
+              ) : LIVING_IDS.has(id) ? (
                 <LivingSymbol
                   id={id}
                   w={s.width}

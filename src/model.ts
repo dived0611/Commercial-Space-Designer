@@ -927,8 +927,9 @@ export function validateDesign(d: Design): string[] {
       !finite(f.x, f.y, f.rotation, s.width, s.depth, s.height) ||
       Math.abs(f.x) > 50 ||
       Math.abs(f.y) > 50 ||
-      s.width < 0.1 ||
-      s.depth < 0.1 ||
+      // 2 cm minimum: mirrors, artwork and blinds are thin wall pieces.
+      s.width < 0.02 ||
+      s.depth < 0.02 ||
       s.height < 0.005 ||
       s.width > 10 ||
       s.depth > 10 ||

@@ -11,6 +11,8 @@ export type CatalogItem = {
   /** Wall-hung items: height of the underside above the floor (m), at the
    * catalog height; it scales with the item's height. Absent = on the floor. */
   mount?: number;
+  /** Snaps to the nearest wall when placed, back against the wall. */
+  wall?: boolean;
 };
 export const CATALOG: CatalogItem[] = [
   {
@@ -382,6 +384,22 @@ CATALOG.push(
   living("Dining", "dtable6", "Dining table for 6", [2.0, 0.95, 0.75], 129000, "#b9976d", "Solid oak / tapered legs"),
   living("Dining", "sideboard", "Sideboard", [1.6, 0.45, 0.8], 98000, "#b9976d", "Three doors / brass handles"),
 );
+// Wall decor: thin items whose back (-z) goes against a wall.
+CATALOG.push(
+  { id: "curtains", name: "Curtains", category: "Wall decor", width: 1.8, depth: 0.14, height: 2.7, price: 34000, color: "#cfc3a8", description: "Floor-length linen / brass rod", wall: true },
+  { id: "blind", name: "Roller blind", category: "Wall decor", width: 1.4, depth: 0.07, height: 2.4, mount: 0.9, price: 16000, color: "#e6dfcf", description: "Light-filtering / slim cassette", wall: true },
+  { id: "mirrorWall", name: "Wall mirror", category: "Wall decor", width: 0.7, depth: 0.04, height: 1.95, mount: 0.75, price: 22000, color: "#b9976d", description: "Oak frame / full height", wall: true },
+  { id: "mirrorRound", name: "Round mirror", category: "Wall decor", width: 0.7, depth: 0.04, height: 2.0, mount: 1.3, price: 18000, color: "#b39a62", description: "Brass frame / 70 cm", wall: true },
+  { id: "artwork", name: "Framed artwork", category: "Wall decor", width: 1.0, depth: 0.04, height: 2.0, mount: 1.3, price: 26000, color: "#3e4239", description: "Abstract print / black frame", wall: true },
+);
+export const WALL_DECOR_IDS = new Set(
+  CATALOG.filter((c) => c.category === "Wall decor").map((c) => c.id),
+);
+// Existing wall-hung items snap to walls too.
+for (const id of ["kwall", "khood", "towelrad"]) {
+  const c = CATALOG.find((c) => c.id === id);
+  if (c) c.wall = true;
+}
 export const LIVING_IDS = new Set(
   CATALOG.filter((c) => c.category === "Living" || c.category === "Dining").map((c) => c.id),
 );
