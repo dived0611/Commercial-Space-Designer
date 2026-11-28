@@ -4,8 +4,8 @@ import {
   CUSTOM_CATALOG,
   CUSTOM_MATERIALS,
   MATERIALS,
-  STAIR_ID,
 } from "./catalog";
+import { isStair, stairHeightAt, stairKind, stairOutline } from "./stairs";
 
 const allCatalog = () => [...CATALOG, ...CUSTOM_CATALOG];
 
@@ -175,7 +175,18 @@ export function addLevel(d: Design, name?: string): Design {
 /** Footprints of the staircases on a floor: the openings they cut in the
  * floor above. */
 export const stairOpenings = (d: Design) =>
-  d.furniture.filter((f) => f.catalogId === STAIR_ID).map((f) => footprint(f));
+  d.furniture
+    .filter((f) => isStair(f.catalogId))
+    .map((f) => {
+      const { width, depth } = furnitureSize(f),
+        a = (f.rotation * Math.PI) / 180,
+        c = Math.cos(a),
+        s = Math.sin(a);
+      return stairOutline(stairKind(f.catalogId)!, width, depth).map((p) => ({
+        x: f.x + p.x * c - p.y * s,
+        y: f.y + p.x * s + p.y * c,
+      }));
+    });
 /** Thickness of a floor slab (its top is the floor level). */
 export const FLOOR_SLAB = 0.13;
 /** Tallest wall on a floor (3 m when it has none). */
@@ -1112,7 +1123,7 @@ export function canOccupy(d: Design, p: Vec2, radius = 0.18) {
     // Staircases are walkable; canWalk limits where you can get on/off.
     if (
       s.height < 0.06 ||
-      f.catalogId === STAIR_ID ||
+      isStair(f.catalogId) ||
       furnitureSpan(f).bottom > 2 // hung above head height
     )
       continue;
@@ -1135,17 +1146,16 @@ export function canOccupy(d: Design, p: Vec2, radius = 0.18) {
  * the top (toward the plan's UP arrow); `rise` is the height there. */
 export function stairAt(d: Design, p: Vec2) {
   for (const f of d.furniture) {
-    if (f.catalogId !== STAIR_ID) continue;
+    const kind = stairKind(f.catalogId);
+    if (!kind) continue;
     const s = furnitureSize(f),
       a = (-f.rotation * Math.PI) / 180,
       dx = p.x - f.x,
       dy = p.y - f.y,
       x = dx * Math.cos(a) - dy * Math.sin(a),
-      y = dx * Math.sin(a) + dy * Math.cos(a);
-    if (Math.abs(x) <= s.width / 2 && Math.abs(y) <= s.depth / 2) {
-      const u = Math.min(1, Math.max(0, (s.depth / 2 - y) / s.depth));
-      return { id: f.id, u, rise: u * s.height, height: s.height };
-    }
+      y = dx * Math.sin(a) + dy * Math.cos(a),
+      u = stairHeightAt(kind, s.width, s.depth, { x, y });
+    if (u !== null) return { id: f.id, u, rise: u * s.height, height: s.height };
   }
   return null;
 }
@@ -1170,11 +1180,14 @@ export function canWalk(
     const was = stairAt(d, prev),
       is = stairAt(d, p);
     if (!!was !== !!is && (was ?? is)!.u > STAIR_ENTRY) return false;
+    // No jumping across a spiral's seam (top landing next to the first step).
+    if (was && is && Math.abs(was.u - is.u) > 0.3) return false;
     if (below) {
       const wasDown = stairAt(below, prev),
         isDown = stairAt(below, p);
       if (!!wasDown !== !!isDown && (wasDown ?? isDown)!.u < 1 - STAIR_ENTRY)
         return false;
+      if (wasDown && isDown && Math.abs(wasDown.u - isDown.u) > 0.3) return false;
     }
     if (!canOccupy(d, p, radius)) return false;
     prev = p;

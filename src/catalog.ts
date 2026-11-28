@@ -204,6 +204,41 @@ export const CATALOG: CatalogItem[] = [
   },
 ];
 export const STAIR_ID = "stair";
+CATALOG.push(
+  {
+    id: "stairL",
+    name: "L-shaped staircase",
+    category: "Stairs",
+    width: 2.6,
+    depth: 3.4,
+    height: 3,
+    price: 620000,
+    color: "#b9976d",
+    description: "Quarter turn with landing / opens the floor above",
+  },
+  {
+    id: "stairU",
+    name: "U-shaped staircase",
+    category: "Stairs",
+    width: 2.1,
+    depth: 3.0,
+    height: 3,
+    price: 690000,
+    color: "#b9976d",
+    description: "Half turn with landing / opens the floor above",
+  },
+  {
+    id: "stairSpiral",
+    name: "Spiral staircase",
+    category: "Stairs",
+    width: 1.6,
+    depth: 1.6,
+    height: 3,
+    price: 540000,
+    color: "#b9976d",
+    description: "Steel column / oak treads / round opening",
+  },
+);
 
 // Kitchen: fronts face +z (the plan's "down" at rotation 0); worktops at 0.9 m
 // so base units, sink, range and dishwasher line up in a run.

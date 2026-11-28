@@ -29,6 +29,7 @@ npm run verify:browser   # end-to-end Playwright run against a running app (FORM
 - `src/App.tsx`: owns history/project state, the toolbar, inspectors, modals, uploads, and persistence.
 - `src/catalog.ts`: built-in catalog/materials and the mutable `CUSTOM_CATALOG` / `CUSTOM_MATERIALS` globals for user uploads. `model.ts` sees custom items through these globals, so App keeps its React state and the globals in sync.
 - `src/underlay.ts`: plan image underlay (type, calibration math, downscale, storage).
+- `src/stairs.ts`: every stair type as one local description (`stairSteps`, `stairHeightAt`, `stairOutline`, `stairPath`); 3D, plan symbol, floor opening and walking all read it. Add a stair type there, not in the renderers.
 
 ### Wall geometry (straight or curved)
 

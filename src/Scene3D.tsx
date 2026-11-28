@@ -5,7 +5,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import polygonClipping from "polygon-clipping";
-import { BED_BATH_IDS, CATALOG, KITCHEN_IDS, MATERIALS, STAIR_ID } from "./catalog";
+import { BED_BATH_IDS, CATALOG, KITCHEN_IDS, MATERIALS } from "./catalog";
+import { isStair, stairKind, stairSteps } from "./stairs";
 import {
   canOccupy,
   canWalk,
@@ -701,22 +702,47 @@ export default function Scene3D(props: Props) {
             box(g, 0.16, 0.018, 0.025, x, h - 0.12, -0.15 - bodyD / 2 - 0.025, brass);
           }
         }
-      } else if (id === STAIR_ID) {
-        // Solid straight flight rising toward local -z (the plan's UP arrow),
-        // with a slim handrail on the +x side. Scaling the instance to the
-        // floor-to-floor height keeps the riser count and stretches risers.
-        const risers = 17,
-          rise = h / risers,
-          run = d / risers;
-        for (let i = 0; i < risers; i++) {
-          const top = (i + 1) * rise,
-            z = d / 2 - (i + 0.5) * run;
-          box(g, w, top, run, 0, top / 2, z, m);
-          box(g, w, 0.02, run, 0, top + 0.01, z, oak);
-          if (i % 3 === 0 || i === risers - 1)
-            box(g, 0.03, 0.9, 0.03, w / 2 - 0.04, top + 0.45, z, dark);
-          box(g, 0.04, 0.04, run, w / 2 - 0.04, top + 0.9, z, dark);
-        }
+      } else if (isStair(id)) {
+        // Every stair type is built from the same step list (stairs.ts) as
+        // its plan symbol, floor opening and walking height. Local plan y is
+        // 3D z. Scaling an instance to the floor-to-floor height keeps the
+        // riser count and stretches the risers.
+        const rail = (x: number, top: number, z: number, along: number, axis: "x" | "z", post: boolean) => {
+          if (post) box(g, 0.03, 0.9, 0.03, x, top + 0.45, z, dark);
+          if (axis === "z") box(g, 0.04, 0.04, along, x, top + 0.9, z, dark);
+          else box(g, along, 0.04, 0.04, x, top + 0.9, z, dark);
+        };
+        stairSteps(stairKind(id)!, w, d).forEach((st, i) => {
+          const top = st.top * h;
+          if (st.type === "rect") {
+            const sw = st.x1 - st.x0,
+              sd = st.y1 - st.y0,
+              cx = (st.x0 + st.x1) / 2,
+              cz = (st.y0 + st.y1) / 2;
+            box(g, sw, top, sd, cx, top / 2, cz, m);
+            box(g, sw, 0.02, sd, cx, top + 0.01, cz, oak);
+            const post = i % 3 === 0;
+            if (st.rail === "x+") rail(st.x1 - 0.04, top, cz, sd, "z", post);
+            else if (st.rail === "x-") rail(st.x0 + 0.04, top, cz, sd, "z", post);
+            else if (st.rail === "y-") rail(cx, top, st.y0 + 0.04, sw, "x", post);
+          } else {
+            // Spiral tread: an oak board from the column to the rim.
+            const mid = (st.a0 + st.a1) / 2,
+              span = Math.abs(st.a1 - st.a0),
+              len = st.r1 - st.r0,
+              rc = (st.r0 + st.r1) / 2,
+              tread = box(g, len, 0.05, Math.min(span, 0.6) * st.r1, Math.cos(mid) * rc, top - 0.025, Math.sin(mid) * rc, oak);
+            tread.rotation.y = -mid;
+            // Rim post and a short rail piece along the turn.
+            const px = Math.cos(mid) * (st.r1 - 0.04),
+              pz = Math.sin(mid) * (st.r1 - 0.04);
+            box(g, 0.025, 0.9, 0.025, px, top + 0.45, pz, dark);
+            const piece = box(g, 0.035, 0.035, span * st.r1, px, top + 0.9, pz, dark);
+            piece.rotation.y = -mid;
+          }
+        });
+        if (stairKind(id) === "spiral")
+          cyl(g, 0.08, 0.08, h + 0.9, 0, (h + 0.9) / 2, 0, mat("#5b5f59", 0.35, 0.6));
       } else if (id === "plant") pot(g, 0, 0, 0, 1.4);
       else if (id === "rug") box(g, w, h, d, 0, 0.01, 0, m, 0.005);
       else if (id === "lamp") {

@@ -7,8 +7,8 @@ import {
   MATERIALS,
   BED_BATH_IDS,
   KITCHEN_IDS,
-  STAIR_ID,
 } from "./catalog";
+import { isStair, stairKind, stairPath, stairSteps, type StairKind } from "./stairs";
 
 /** Pale plan tint of a finish: its color mixed 60% toward the plan paper. */
 function floorTint(materialId: string) {
@@ -82,6 +82,115 @@ type Props = {
   warnings: Warning[];
   fitKey: number;
 };
+/** Plan symbol of a staircase: treads, outline and the UP walking line. */
+function StairSymbol({
+  kind,
+  w,
+  d,
+  color,
+  stroke,
+}: {
+  kind: StairKind;
+  w: number;
+  d: number;
+  color: string;
+  stroke: string;
+}) {
+  const steps = stairSteps(kind, w, d),
+    path = stairPath(kind, w, d),
+    end = path[path.length - 1],
+    prev = path[path.length - 2],
+    a = Math.atan2(end.y - prev.y, end.x - prev.x),
+    head = (k: number) =>
+      `${end.x + Math.cos(a + k) * 0.18},${end.y + Math.sin(a + k) * 0.18}`;
+  return (
+    <>
+      {steps.map((st, i) =>
+        st.type === "rect" ? (
+          <rect
+            key={i}
+            x={st.x0}
+            y={st.y0}
+            width={st.x1 - st.x0}
+            height={st.y1 - st.y0}
+            fill={color}
+            fillOpacity=".3"
+            stroke="#8c7a5c"
+            strokeWidth=".012"
+          />
+        ) : (
+          <path
+            key={i}
+            d={`M${Math.cos(st.a0) * st.r0} ${Math.sin(st.a0) * st.r0} L${Math.cos(st.a0) * st.r1} ${Math.sin(st.a0) * st.r1} A${st.r1} ${st.r1} 0 0 0 ${Math.cos(st.a1) * st.r1} ${Math.sin(st.a1) * st.r1} L${Math.cos(st.a1) * st.r0} ${Math.sin(st.a1) * st.r0} Z`}
+            fill={color}
+            fillOpacity={st.top === 1 ? 0.5 : 0.3}
+            stroke="#8c7a5c"
+            strokeWidth=".012"
+          />
+        ),
+      )}
+      {kind === "spiral" ? (
+        <>
+          <circle r={Math.min(w, d) / 2} fill="none" stroke={stroke} strokeWidth=".024" />
+          <circle r=".08" fill="#5b5f59" />
+        </>
+      ) : (
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} fill="none" stroke={stroke} strokeWidth=".024" strokeDasharray={kind === "straight" ? undefined : ".06 .05"} />
+      )}
+      <polyline
+        points={path.map((q) => `${q.x},${q.y}`).join(" ")}
+        fill="none"
+        stroke="#6d5a3d"
+        strokeWidth=".03"
+      />
+      <polyline points={`${head(Math.PI * 0.82)} ${end.x},${end.y} ${head(-Math.PI * 0.82)}`} fill="none" stroke="#6d5a3d" strokeWidth=".03" />
+      <text x={path[0].x + 0.08} y={path[0].y - 0.1} fontSize=".2" fill="#6d5a3d" fontWeight="600">
+        UP
+      </text>
+    </>
+  );
+}
+/** Catalog card picture of a staircase type. */
+function StairGlyph({ kind }: { kind: StairKind }) {
+  const tread = "#c9ab80",
+    edge = "#8b785c",
+    rail = "#575b4b";
+  if (kind === "spiral")
+    return (
+      <>
+        <path d="M50 4v66" stroke="#5b5f59" strokeWidth="3" />
+        {Array.from({ length: 9 }, (_, i) => {
+          const y = 64 - i * 7,
+            a = i * 0.75,
+            x = 50 + Math.cos(a) * 22,
+            z = Math.sin(a) * 6;
+          return <path key={i} d={`M50 ${y} L${x} ${y + z} l${Math.sin(a) * 7} -2 L50 ${y - 2}Z`} fill={tread} stroke={edge} strokeWidth=".9" />;
+        })}
+      </>
+    );
+  if (kind === "l")
+    return (
+      <>
+        <path d="M14 64h12v-7h12v-7h12v-7h10V22h-10v-7h12V8h12v14H60v42Z" fill={tread} stroke={edge} strokeWidth="1.3" />
+        <path d="M60 43V22h24" fill="none" stroke={rail} strokeWidth="1.5" />
+      </>
+    );
+  if (kind === "u")
+    return (
+      <>
+        <path d="M10 64h10v-7h10v-7h10v-7h10V36h20v7h10v7h10v14Z" fill={tread} stroke={edge} strokeWidth="1.3" />
+        <path d="M18 30h64v6H18Z" fill="#b89470" stroke={edge} strokeWidth="1.2" />
+        <path d="M50 36v28" stroke={rail} strokeWidth="1.5" />
+      </>
+    );
+  return (
+    <>
+      <path d="M16 62h14v-8h12v-8h12v-8h12v-8h12v-8h8v40Z" fill={tread} stroke={edge} strokeWidth="1.5" />
+      <path d="M78 20V8M66 30V18M54 38V26M42 46V34" stroke={rail} strokeWidth="1.5" />
+      <path d="M42 34 78 8" stroke={rail} strokeWidth="2" />
+    </>
+  );
+}
 /** Plan symbol of a kitchen unit, in its local frame (front = +y). */
 function KitchenSymbol({
   id,
@@ -564,17 +673,8 @@ export function ItemGlyph({
         <BedBathGlyph id={id} />
       ) : KITCHEN_IDS.has(id) ? (
         <KitchenGlyph id={id} />
-      ) : id === STAIR_ID ? (
-        <>
-          <path
-            d="M16 62h14v-8h12v-8h12v-8h12v-8h12v-8h8v40Z"
-            fill="#c9ab80"
-            stroke="#8b785c"
-            strokeWidth="1.5"
-          />
-          <path d="M78 20V8M66 30V18M54 38V26M42 46V34" stroke="#575b4b" strokeWidth="1.5" />
-          <path d="M42 34 78 8" stroke="#575b4b" strokeWidth="2" />
-        </>
+      ) : isStair(id) ? (
+        <StairGlyph kind={stairKind(id)!} />
       ) : id === "rug" ? (
         <path
           d="m14 45 42-21 32 18-42 22Z"
@@ -835,7 +935,7 @@ export default function Plan(p: Props) {
           y: q.y,
           rotation: 0,
           // A staircase rises exactly to the floor above.
-          ...(p.placeId === STAIR_ID ? { height: floorToFloor(p.design) } : {}),
+          ...(isStair(p.placeId) ? { height: floorToFloor(p.design) } : {}),
         };
       d.furniture.push(f);
       if (apply(d)) {
@@ -1183,8 +1283,7 @@ export default function Plan(p: Props) {
             {/* Stairs from the floor below arrive here: an open hole. */}
             {stairOpenings(p.ghost).map((poly, i) => {
               const pts = poly.map((q) => `${q.x},${q.y}`).join(" "),
-                cx = poly.reduce((s, q) => s + q.x, 0) / poly.length,
-                cy = poly.reduce((s, q) => s + q.y, 0) / poly.length;
+                { x: cx, y: cy } = polygonCentroid(poly);
               return (
                 <g key={`stair-${i}`} data-testid="stair-opening">
                   <polygon
@@ -1194,11 +1293,13 @@ export default function Plan(p: Props) {
                     strokeWidth=".025"
                     strokeDasharray=".1 .06"
                   />
-                  <path
-                    d={`M${poly[0].x} ${poly[0].y} L${poly[2].x} ${poly[2].y} M${poly[1].x} ${poly[1].y} L${poly[3].x} ${poly[3].y}`}
-                    stroke="#b5a585"
-                    strokeWidth=".012"
-                  />
+                  {poly.length === 4 && (
+                    <path
+                      d={`M${poly[0].x} ${poly[0].y} L${poly[2].x} ${poly[2].y} M${poly[1].x} ${poly[1].y} L${poly[3].x} ${poly[3].y}`}
+                      stroke="#b5a585"
+                      strokeWidth=".012"
+                    />
+                  )}
                   <text
                     x={cx}
                     y={cy}
@@ -1450,48 +1551,14 @@ export default function Plan(p: Props) {
                   color={c?.color ?? "#e4dccb"}
                   stroke={stroke}
                 />
-              ) : id === STAIR_ID ? (
-                <>
-                  <rect
-                    x={-s.width / 2}
-                    y={-s.depth / 2}
-                    width={s.width}
-                    height={s.depth}
-                    fill={c?.color ?? "#b89c75"}
-                    fillOpacity=".3"
-                    stroke={stroke}
-                    strokeWidth=".024"
-                  />
-                  {Array.from({ length: 16 }, (_, i) => {
-                    const y = s.depth / 2 - ((i + 1) * s.depth) / 17;
-                    return (
-                      <line
-                        key={i}
-                        x1={-s.width / 2}
-                        x2={s.width / 2}
-                        y1={y}
-                        y2={y}
-                        stroke="#8c7a5c"
-                        strokeWidth=".012"
-                      />
-                    );
-                  })}
-                  <path
-                    d={`M0 ${s.depth / 2 - 0.15} V${-s.depth / 2 + 0.12} m-.12 .18 l.12 -.18 .12 .18`}
-                    fill="none"
-                    stroke="#6d5a3d"
-                    strokeWidth=".03"
-                  />
-                  <text
-                    y={s.depth / 2 - 0.25}
-                    x=".08"
-                    fontSize=".2"
-                    fill="#6d5a3d"
-                    fontWeight="600"
-                  >
-                    UP
-                  </text>
-                </>
+              ) : isStair(id) ? (
+                <StairSymbol
+                  kind={stairKind(id)!}
+                  w={s.width}
+                  d={s.depth}
+                  color={c?.color ?? "#b89c75"}
+                  stroke={stroke}
+                />
               ) : ["bistro", "stool", "plant", "lamp"].includes(id) ? (
                 <>
                   <circle
