@@ -2,6 +2,8 @@
 
 **Space to imagine.** A local-first, browser-based commercial interior designer built with React, TypeScript, SVG, and Three.js. The starting cafe is an editable spatial document, not a rendered backdrop.
 
+> Originally published by [h4ni0](https://github.com/h4ni0). Extended by [dived0611](https://github.com/dived0611) with multi-floor support, stairs, curved walls, plan tracing, per-room finishes and PDF client sheets.
+
 ## Start
 
 Requires Node.js 20.19+ (verified with Node 24) and a recent WebGL2-capable browser.
