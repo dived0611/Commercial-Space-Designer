@@ -500,7 +500,9 @@ export function furnitureSize(f: Furniture) {
 export function furnitureSpan(f: Furniture) {
   const c = allCatalog().find((c) => c.id === f.catalogId),
     { height } = furnitureSize(f),
-    bottom = c && "mount" in c && c.mount ? (c.mount * height) / c.height : 0;
+    mount = c && "mount" in c ? c.mount ?? 0 : 0,
+    // Exact catalog value unless resized (avoids 0.19999... from scaling).
+    bottom = !mount ? 0 : height === c!.height ? mount : (mount * height) / c!.height;
   return { bottom, top: height };
 }
 export function footprint(f: Furniture, pad = 0): Vec2[] {

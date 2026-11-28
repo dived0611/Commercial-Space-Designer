@@ -299,6 +299,35 @@ CATALOG.push(
     description: "Oak base / quartz top / seating overhang",
   },
 );
+// Bedroom and bathroom: fronts face +z, backs (headboard, cistern, mirror,
+// tap wall) at -z so the back goes against a wall at rotation 0.
+const room = (
+  category: "Bedroom" | "Bathroom",
+  id: string,
+  name: string,
+  [width, depth, height]: [number, number, number],
+  price: number,
+  color: string,
+  description: string,
+  mount?: number,
+): CatalogItem => ({ id, name, category, width, depth, height, price, color, description, ...(mount ? { mount } : {}) });
+CATALOG.push(
+  room("Bedroom", "bed2", "Double bed", [1.6, 2.1, 1.0], 129000, "#c9b9a0", "Upholstered headboard / linen bedding"),
+  room("Bedroom", "bed1", "Single bed", [0.95, 2.05, 0.95], 69000, "#a9b49a", "Oak frame / linen bedding"),
+  room("Bedroom", "nightstand", "Nightstand", [0.5, 0.4, 0.55], 19000, "#b9976d", "Oak / one drawer"),
+  room("Bedroom", "wardrobe", "Wardrobe", [1.2, 0.6, 2.2], 115000, "#e4dccb", "Two doors / hanging rail and shelf"),
+  room("Bedroom", "dresser", "Chest of drawers", [0.9, 0.48, 0.85], 52000, "#b9976d", "Oak / four drawers"),
+  room("Bedroom", "desk", "Writing desk", [1.2, 0.6, 0.75], 48000, "#b9976d", "Oak top / slim steel legs"),
+  room("Bedroom", "deskchair", "Desk chair", [0.55, 0.55, 0.95], 26000, "#7c8466", "Swivel / five-star base"),
+  room("Bathroom", "toilet", "Toilet", [0.38, 0.68, 0.8], 42000, "#f2f1ec", "Close-coupled / soft-close seat"),
+  room("Bathroom", "vanity", "Vanity with mirror", [0.8, 0.48, 1.95], 76000, "#b9976d", "Oak cabinet / ceramic basin / mirror"),
+  room("Bathroom", "shower", "Walk-in shower", [0.9, 0.9, 2.05], 135000, "#f2f1ec", "Low tray / glass screen / rain head"),
+  room("Bathroom", "bathtub", "Bathtub", [1.7, 0.75, 0.58], 118000, "#f2f1ec", "Acrylic / wall-side tap"),
+  room("Bathroom", "towelrad", "Towel radiator", [0.5, 0.1, 1.4], 24000, "#d7dad6", "Chrome ladder / wall-hung", 0.2),
+);
+export const BED_BATH_IDS = new Set(
+  CATALOG.filter((c) => c.category === "Bedroom" || c.category === "Bathroom").map((c) => c.id),
+);
 export const KITCHEN_IDS = new Set(
   CATALOG.filter((c) => c.category === "Kitchen").map((c) => c.id),
 );

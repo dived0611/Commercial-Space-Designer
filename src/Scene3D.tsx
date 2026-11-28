@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import polygonClipping from "polygon-clipping";
-import { CATALOG, KITCHEN_IDS, MATERIALS, STAIR_ID } from "./catalog";
+import { BED_BATH_IDS, CATALOG, KITCHEN_IDS, MATERIALS, STAIR_ID } from "./catalog";
 import {
   canOccupy,
   canWalk,
@@ -499,6 +499,121 @@ export default function Scene3D(props: Props) {
         for (let x = -w / 2; x <= w / 2; x += 0.115)
           box(g, 0.045, h, 0.09, x, h / 2, 0, oak);
         box(g, w + 0.1, 0.06, 0.36, 0, 0.03, 0, dark);
+      } else if (BED_BATH_IDS.has(id)) {
+        // Bedroom and bathroom. Fronts face +z; backs against the wall at -z.
+        const linen = mat("#ece6da", 0.95),
+          porcelain = mat("#f4f3ef", 0.22),
+          chrome = mat("#d7dad6", 0.18, 0.85),
+          shadowed = mat("#cfd6d4", 0.3),
+          glass = mat("#bcd2ce", 0.08, 0.1),
+          knob = (x: number, y: number, z = d / 2 + 0.012) =>
+            ball(g, 0.016, x, y, z, brass);
+        glass.transparent = true;
+        glass.opacity = 0.28;
+        glass.depthWrite = false;
+        if (id === "bed2" || id === "bed1") {
+          for (const x of [-1, 1])
+            for (const z of [-1, 1])
+              box(g, 0.05, 0.12, 0.05, x * (w / 2 - 0.06), 0.06, z * (d / 2 - 0.06), dark);
+          box(g, w, 0.2, d, 0, 0.22, 0, oak, 0.02);
+          box(g, w - 0.06, 0.2, d - 0.12, 0, 0.42, 0.04, linen, 0.05);
+          box(g, w - 0.02, 0.07, d * 0.62, 0, 0.54, d * 0.18, m, 0.035);
+          box(g, w - 0.02, 0.025, 0.22, 0, 0.555, -d * 0.12, linen, 0.012); // folded sheet
+          const pillows = w > 1.2 ? [-w / 4, w / 4] : [0];
+          for (const x of pillows)
+            box(g, Math.min(0.62, w - 0.14), 0.13, 0.4, x, 0.585, -d / 2 + 0.3, linen, 0.06);
+          box(g, w + 0.04, h, 0.09, 0, h / 2, -d / 2 + 0.045, id === "bed2" ? m : oak, 0.035);
+        } else if (id === "nightstand" || id === "dresser") {
+          const drawers = id === "dresser" ? 4 : 1;
+          box(g, w, h - 0.08, d, 0, 0.08 + (h - 0.08) / 2, 0, m, 0.012);
+          for (const x of [-1, 1])
+            for (const z of [-1, 1])
+              box(g, 0.03, 0.08, 0.03, x * (w / 2 - 0.05), 0.04, z * (d / 2 - 0.05), dark);
+          const fh = (h - 0.14) / drawers;
+          for (let i = 0; i < drawers; i++) {
+            const y = 0.11 + fh * (i + 0.5);
+            box(g, w - 0.04, fh - 0.012, 0.015, 0, y, d / 2 + 0.004, oak);
+            knob(0, y);
+          }
+          if (id === "nightstand") {
+            cyl(g, 0.06, 0.07, 0.03, -0.08, h + 0.015, 0, dark); // lamp base
+            cyl(g, 0.008, 0.008, 0.28, -0.08, h + 0.17, 0, brass);
+            cyl(g, 0.07, 0.11, 0.14, -0.08, h + 0.33, 0, mat("#f1e6cc", 0.9));
+            box(g, 0.16, 0.03, 0.22, 0.1, h + 0.015, 0.02, mat("#7c8466"));
+          }
+        } else if (id === "wardrobe") {
+          box(g, w - 0.04, 0.08, d - 0.06, 0, 0.04, -0.02, dark);
+          box(g, w, h - 0.08, d - 0.02, 0, 0.08 + (h - 0.08) / 2, -0.01, m);
+          for (const x of [-1, 1]) {
+            box(g, w / 2 - 0.006, h - 0.1, 0.02, (x * w) / 4, 0.08 + (h - 0.08) / 2, d / 2 - 0.01, mat("#ece6d8", 0.55));
+            box(g, 0.018, 0.5, 0.025, x * 0.035, 1.15, d / 2 + 0.01, brass);
+          }
+        } else if (id === "desk") {
+          box(g, w, 0.035, d, 0, h - 0.0175, 0, oak, 0.008);
+          for (const x of [-1, 1])
+            for (const z of [-1, 1])
+              box(g, 0.03, h - 0.035, 0.03, x * (w / 2 - 0.05), (h - 0.035) / 2, z * (d / 2 - 0.05), dark);
+          box(g, w - 0.1, 0.02, 0.03, 0, h - 0.1, -d / 2 + 0.05, dark);
+          box(g, 0.34, 0.018, 0.24, 0.15, h + 0.009, 0.02, mat("#3f423d", 0.35, 0.3)); // laptop
+          cyl(g, 0.05, 0.06, 0.02, -w / 2 + 0.15, h + 0.01, -d / 2 + 0.15, dark);
+          box(g, 0.012, 0.36, 0.012, -w / 2 + 0.15, h + 0.19, -d / 2 + 0.15, brass);
+          cyl(g, 0.04, 0.08, 0.1, -w / 2 + 0.2, h + 0.38, -d / 2 + 0.17, mat("#f1e6cc", 0.9));
+        } else if (id === "deskchair") {
+          for (let i = 0; i < 5; i++) {
+            const a = (i / 5) * Math.PI * 2,
+              leg = box(g, 0.03, 0.03, w / 2 - 0.02, Math.sin(a) * (w / 4), 0.06, Math.cos(a) * (w / 4), dark);
+            leg.rotation.y = a;
+            ball(g, 0.025, Math.sin(a) * (w / 2 - 0.04), 0.025, Math.cos(a) * (w / 2 - 0.04), dark);
+          }
+          cyl(g, 0.025, 0.025, 0.34, 0, 0.24, 0, chrome);
+          box(g, w - 0.06, 0.08, d - 0.08, 0, 0.47, 0.02, m, 0.035);
+          box(g, w - 0.1, h - 0.6, 0.06, 0, (h + 0.6) / 2, -d / 2 + 0.07, m, 0.03);
+          box(g, 0.03, 0.2, 0.03, 0, 0.6, -d / 2 + 0.09, dark);
+        } else if (id === "toilet") {
+          box(g, 0.24, 0.36, 0.36, 0, 0.18, 0.04, porcelain, 0.05); // pedestal
+          const bowl = cyl(g, 0.19, 0.17, 0.08, 0, 0.38, 0.1, porcelain);
+          bowl.scale.set(1, 1, 1.35);
+          const seat = cyl(g, 0.19, 0.19, 0.025, 0, 0.43, 0.1, mat("#ffffff", 0.3));
+          seat.scale.set(1, 1, 1.35);
+          box(g, w, 0.42, 0.18, 0, 0.62, -d / 2 + 0.09, porcelain, 0.03); // cistern
+          box(g, w - 0.02, 0.03, 0.2, 0, 0.845, -d / 2 + 0.1, porcelain, 0.012);
+          cyl(g, 0.025, 0.025, 0.008, 0, 0.865, -d / 2 + 0.1, chrome);
+        } else if (id === "vanity") {
+          const top = 0.85;
+          box(g, w, top - 0.2, d - 0.02, 0, 0.2 + (top - 0.2) / 2, -0.01, m, 0.01);
+          for (const x of [-1, 1]) knob(x * 0.06, 0.62);
+          box(g, w - 0.006, 0.004, 0.01, 0, 0.52, d / 2 - 0.004, dark);
+          box(g, w + 0.02, 0.04, d + 0.01, 0, top + 0.02, 0, porcelain, 0.01);
+          const basin = box(g, 0.46, 0.006, 0.3, 0, top + 0.041, 0.03, shadowed, 0);
+          basin.scale.set(0.46, 0.006, 0.3);
+          cyl(g, 0.018, 0.02, 0.2, 0, top + 0.14, -d / 2 + 0.07, chrome);
+          box(g, 0.022, 0.022, 0.13, 0, top + 0.23, -d / 2 + 0.13, chrome);
+          box(g, w - 0.08, 0.72, 0.025, 0, h - 0.4, -d / 2 + 0.0125, mat("#cfdcde", 0.12, 0.15)); // mirror: no env map, so not metallic (would render black)
+          box(g, w - 0.06, 0.74, 0.02, 0, h - 0.4, -d / 2 + 0.006, dark);
+        } else if (id === "shower") {
+          box(g, w, 0.05, d, 0, 0.025, 0, porcelain, 0.01);
+          cyl(g, 0.04, 0.04, 0.006, 0, 0.052, 0, chrome); // drain
+          box(g, w * 0.7, h - 0.1, 0.01, -w * 0.15, 0.05 + (h - 0.1) / 2, d / 2 - 0.02, glass);
+          box(g, w * 0.7, 0.025, 0.03, -w * 0.15, h - 0.05, d / 2 - 0.02, chrome);
+          box(g, 0.02, 0.02, d - 0.05, -w / 2 + 0.01, h - 0.05, 0, chrome); // brace
+          cyl(g, 0.012, 0.012, h - 0.35, w / 2 - 0.15, 0.05 + (h - 0.35) / 2, -d / 2 + 0.03, chrome);
+          box(g, 0.02, 0.02, 0.3, w / 2 - 0.15, h - 0.3, -d / 2 + 0.18, chrome);
+          cyl(g, 0.11, 0.11, 0.015, w / 2 - 0.15, h - 0.31, -d / 2 + 0.32, chrome);
+          box(g, 0.1, 0.12, 0.04, w / 2 - 0.15, 1.05, -d / 2 + 0.03, chrome); // mixer
+        } else if (id === "bathtub") {
+          box(g, w, h, d, 0, h / 2, 0, porcelain, 0.06);
+          box(g, w - 0.14, 0.006, d - 0.14, 0, h + 0.001, 0, shadowed);
+          box(g, w - 0.22, 0.006, d - 0.22, 0.02, h + 0.004, 0, mat("#bcd2ce", 0.1, 0.1));
+          cyl(g, 0.02, 0.02, 0.16, -w / 2 + 0.12, h + 0.08, -d / 2 + 0.06, chrome);
+          box(g, 0.025, 0.025, 0.12, -w / 2 + 0.12, h + 0.16, -d / 2 + 0.12, chrome);
+        } else if (id === "towelrad") {
+          const bottom = c.mount!;
+          for (const x of [-1, 1])
+            cyl(g, 0.014, 0.014, h - bottom, x * (w / 2 - 0.02), (h + bottom) / 2, 0, chrome);
+          for (let y = bottom + 0.05; y < h - 0.02; y += 0.09)
+            box(g, w - 0.04, 0.018, 0.018, 0, y, 0, chrome);
+          box(g, w * 0.6, 0.5, 0.05, 0, h - 0.35, 0.03, mat("#a9b49a", 0.95), 0.015); // towel
+        }
       } else if (KITCHEN_IDS.has(id)) {
         // Kitchen units. Fronts face +z; worktops sit at 0.9 m.
         const steel = mat("#c8cbc5", 0.32, 0.65),

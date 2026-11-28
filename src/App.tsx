@@ -1180,6 +1180,8 @@ export default function App() {
                     "Partitions",
                     "Decor",
                     "Kitchen",
+                    "Bedroom",
+                    "Bathroom",
                     "Stairs",
                     ...(customCatalog.some((c) => c.category === "Custom")
                       ? ["Custom"]
