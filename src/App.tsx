@@ -26,6 +26,14 @@ import {
   Lock,
   LockOpen,
   Move,
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignHorizontalDistributeCenter,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalDistributeCenter,
   MoveHorizontal,
   Ruler,
   Leaf,
@@ -64,6 +72,7 @@ import {
 import { createExample, createStressDesign } from "./examples";
 import { clientSheetHTML } from "./sheet";
 import { designSeats, floorSeats } from "./seats";
+import { alignable, alignItems, distributeItems } from "./align";
 import {
   addProject,
   deleteProject,
@@ -1998,6 +2007,53 @@ export default function App() {
                   Drag in the plan to move together. Shift-click to add or
                   remove an object.
                 </p>
+                {alignable(design, selected) >= 2 && (
+                  <>
+                    <div className="section-label">ALIGN</div>
+                    <div className="align-tools" role="group" aria-label="Align">
+                      {(
+                        [
+                          ["left", "Align left edges", <AlignStartVertical size={15} />],
+                          ["centerX", "Align centres (vertical line)", <AlignCenterVertical size={15} />],
+                          ["right", "Align right edges", <AlignEndVertical size={15} />],
+                          ["top", "Align top edges", <AlignStartHorizontal size={15} />],
+                          ["centerY", "Align centres (horizontal line)", <AlignCenterHorizontal size={15} />],
+                          ["bottom", "Align bottom edges", <AlignEndHorizontal size={15} />],
+                        ] as const
+                      ).map(([mode, label, icon]) => (
+                        <button
+                          key={mode}
+                          title={label}
+                          aria-label={label}
+                          onClick={() => change(alignItems(design, selected, mode))}
+                        >
+                          {icon}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="section-label">SPACE EVENLY</div>
+                    <div className="align-tools wide" role="group" aria-label="Space evenly">
+                      <button
+                        disabled={alignable(design, selected) < 3}
+                        title="Equal gaps left to right (3 or more objects)"
+                        onClick={() => change(distributeItems(design, selected, "x"))}
+                      >
+                        <AlignHorizontalDistributeCenter size={15} /> Across
+                      </button>
+                      <button
+                        disabled={alignable(design, selected) < 3}
+                        title="Equal gaps top to bottom (3 or more objects)"
+                        onClick={() => change(distributeItems(design, selected, "y"))}
+                      >
+                        <AlignVerticalDistributeCenter size={15} /> Down
+                      </button>
+                    </div>
+                    <p className="microcopy">
+                      Furniture and lamps only. Edges use each object's turned
+                      footprint; the outermost objects stay where they are.
+                    </p>
+                  </>
+                )}
               </>
             ) : selectedWall ? (
               <>
