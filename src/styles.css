@@ -901,6 +901,7 @@ button.primary:hover {
 .tool-instruction button {
   padding: 0;
 }
+.plan-host.tool-measure,
 .plan-host.tool-calibrate {
   cursor: crosshair;
 }

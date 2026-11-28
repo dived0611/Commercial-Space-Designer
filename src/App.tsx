@@ -617,6 +617,7 @@ export default function App() {
       if (e.key.toLowerCase() === "v") setTool("select");
       if (e.key.toLowerCase() === "w") setTool("wall");
       if (e.key.toLowerCase() === "h") setTool("pan");
+      if (e.key.toLowerCase() === "m" && !cmd) setTool("measure");
       if (e.key.toLowerCase() === "f") {
         setFitKey((k) => k + 1);
         scene.current?.reset();
@@ -667,6 +668,7 @@ export default function App() {
     { id: "door", icon: <DoorOpen size={18} />, label: "Door" },
     { id: "window", icon: <Columns2 size={18} />, label: "Window" },
     { id: "light", icon: <Lightbulb size={18} />, label: "Light" },
+    { id: "measure", icon: <Ruler size={18} />, label: "Measure", key: "M" },
     { id: "pan", icon: <Hand size={18} />, label: "Pan", key: "H" },
   ];
   const sceneSettings = (
@@ -1403,6 +1405,8 @@ export default function App() {
                         ? `Click to place ${CATALOG.find((c) => c.id === placeId)?.name}`
                         : tool === "light"
                           ? "Click to place a warm pendant light."
+                          : tool === "measure"
+                            ? "Press and drag to measure. Snaps to corners, the 100 mm grid and 45° angles."
                           : tool === "calibrate"
                             ? "Click both ends of a dimension you know on the image, then enter its real length."
                             : tool === "underlay"

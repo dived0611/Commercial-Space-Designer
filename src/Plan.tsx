@@ -57,7 +57,8 @@ export type Tool =
   | "light"
   | "pan"
   | "calibrate"
-  | "underlay";
+  | "underlay"
+  | "measure";
 type Props = {
   /** The floor below, drawn faded for alignment; its corners are snap targets. */
   ghost?: Design;
@@ -261,6 +262,9 @@ export default function Plan(p: Props) {
     [snapLabel, setSnapLabel] = useState("");
   // Calibration: two picked plan points, then a real-length entry.
   const wallPress = useRef<Vec2 | null>(null); // client px of a wall-tool press
+  // Measure tool: the last measured line stays until the next one.
+  const [measure, setMeasure] = useState<{ a: Vec2; b: Vec2 } | null>(null),
+    measuring = useRef(false);
   const [calPts, setCalPts] = useState<Vec2[]>([]),
     [calLength, setCalLength] = useState("");
   const drag = useRef<{
@@ -301,6 +305,8 @@ export default function Plan(p: Props) {
     setStart(null);
     setCalPts([]);
     setCalLength("");
+    setMeasure(null);
+    measuring.current = false;
   }, [p.tool]);
   function applyCalibration() {
     if (!p.underlay || calPts.length < 2) return;
@@ -330,6 +336,15 @@ export default function Plan(p: Props) {
       y: view.y + ((e.clientY - r.top) / r.height) * view.h,
     };
   };
+  /** Snap the direction from `from` to `q` to 45° steps when close. */
+  function angleSnap(from: Vec2, q: Vec2) {
+    const angle = Math.atan2(q.y - from.y, q.x - from.x),
+      target = (Math.round(angle / (Math.PI / 4)) * Math.PI) / 4;
+    if (Math.abs(angle - target) >= 0.08) return q;
+    const l = distance(from, q);
+    setSnapLabel(`${Math.round((target * 180) / Math.PI)}° angle`);
+    return { x: from.x + Math.cos(target) * l, y: from.y + Math.sin(target) * l };
+  }
   function snap(point: Vec2) {
     const threshold = view.w * 0.018;
     const v = p.design.vertices.find((v) => distance(v, point) < threshold);
@@ -396,6 +411,13 @@ export default function Plan(p: Props) {
         moved: false,
         last: p.design,
       };
+      return;
+    }
+    if (p.tool === "measure") {
+      const q = snap(point);
+      setMeasure({ a: q, b: q });
+      measuring.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
     if (p.tool === "calibrate") {
@@ -551,6 +573,13 @@ export default function Plan(p: Props) {
   function move(e: React.PointerEvent<SVGSVGElement>) {
     const raw = coordinate(e);
     if (!drag.current) {
+      if (p.tool === "measure") {
+        const q = snap(raw);
+        setCursor(q);
+        if (measuring.current)
+          setMeasure((m) => (m ? { ...m, b: angleSnap(m.a, q) } : m));
+        return;
+      }
       if (p.tool === "calibrate") setCursor(raw);
       else if (p.tool !== "select" && p.tool !== "pan" && p.tool !== "underlay")
         setCursor(snap(raw));
@@ -629,6 +658,10 @@ export default function Plan(p: Props) {
     }
   }
   function up(e: React.PointerEvent<SVGSVGElement>) {
+    if (measuring.current) {
+      measuring.current = false;
+      return;
+    }
     const press = wallPress.current;
     wallPress.current = null;
     if (press) {
@@ -1160,6 +1193,49 @@ export default function Plan(p: Props) {
             <title>Open wall end. Connect it to close the room.</title>
           </circle>
         ))}
+        {measure && distance(measure.a, measure.b) > 1e-6 && (() => {
+          const { a, b } = measure,
+            l = distance(a, b),
+            nx = ((b.y - a.y) / l) * view.w * 0.008,
+            ny = (-(b.x - a.x) / l) * view.w * 0.008;
+          return (
+            <g pointerEvents="none" data-testid="measure-line">
+              <line
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+                stroke="#b5562f"
+                strokeWidth={view.w * 0.0022}
+              />
+              {[a, b].map((q, i) => (
+                <line
+                  key={i}
+                  x1={q.x - nx}
+                  y1={q.y - ny}
+                  x2={q.x + nx}
+                  y2={q.y + ny}
+                  stroke="#b5562f"
+                  strokeWidth={view.w * 0.0022}
+                />
+              ))}
+              <text
+                data-testid="measure-label"
+                x={(a.x + b.x) / 2 + nx * 1.6}
+                y={(a.y + b.y) / 2 + ny * 1.6}
+                textAnchor="middle"
+                fontSize={textSize * 0.95}
+                fontWeight="600"
+                fill="#b5562f"
+                paintOrder="stroke"
+                stroke="#f8f8f2"
+                strokeWidth={textSize * 0.25}
+              >
+                {l.toFixed(3)} m
+              </text>
+            </g>
+          );
+        })()}
         {p.tool === "calibrate" && (
           <g pointerEvents="none" className="calibration">
             {calLine && (
