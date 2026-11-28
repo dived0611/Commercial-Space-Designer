@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import polygonClipping from "polygon-clipping";
-import { BED_BATH_IDS, CATALOG, KITCHEN_IDS, LIVING_IDS, MATERIALS, WALL_DECOR_IDS } from "./catalog";
+import { BED_BATH_IDS, CATALOG, GARDEN_IDS, KITCHEN_IDS, LIVING_IDS, MATERIALS, WALL_DECOR_IDS } from "./catalog";
 import { isStair, stairKind, stairSteps } from "./stairs";
 import {
   canOccupy,
@@ -505,6 +505,66 @@ export default function Scene3D(props: Props) {
         for (let x = -w / 2; x <= w / 2; x += 0.115)
           box(g, 0.045, h, 0.09, x, h / 2, 0, oak);
         box(g, w + 0.1, 0.06, 0.36, 0, 0.03, 0, dark);
+      } else if (GARDEN_IDS.has(id)) {
+        const leaf = (shade: string) => mat(shade, 0.9),
+          teak = mat("#a98457", 0.8),
+          water = mat("#5fa8c6", 0.08, 0.1);
+        if (id === "tree") {
+          cyl(g, 0.11, 0.16, 2.2, 0, 1.1, 0, mat("#6b5440", 0.9));
+          for (const [x, y, z, r, c2] of [[0, 3.2, 0, 1.05, "#6f8a52"], [0.55, 2.9, 0.3, 0.75, "#7f9a5e"], [-0.5, 3.0, -0.25, 0.8, "#5f7a46"], [0.1, 3.85, -0.2, 0.7, "#7f9a5e"], [-0.3, 2.7, 0.5, 0.6, "#6f8a52"]] as const)
+            ball(g, r, x, y, z, leaf(c2));
+        } else if (id === "olive") {
+          cyl(g, 0.3, 0.24, 0.45, 0, 0.225, 0, mat("#bc8668", 0.85));
+          cyl(g, 0.045, 0.06, 1.2, 0, 1.0, 0, mat("#7a6a55", 0.9));
+          for (const [x, y, z, r] of [[0, 1.85, 0, 0.42], [0.28, 1.7, 0.1, 0.3], [-0.25, 1.75, -0.1, 0.32], [0.05, 2.1, 0.05, 0.28]] as const)
+            ball(g, r, x, y, z, leaf("#9aa886"));
+        } else if (id === "hedge") {
+          box(g, w, h * 0.85, d, 0, (h * 0.85) / 2, 0, leaf("#5f7a46"), 0.12);
+          for (let x = -w / 2 + 0.25; x < w / 2; x += 0.4) ball(g, 0.28, x, h * 0.8, 0, leaf("#6b8650"));
+        } else if (id === "lawn") {
+          box(g, w, h, d, 0, h / 2, 0, leaf("#8fb27a"));
+        } else if (id === "deck") {
+          const boards = Math.round(w / 0.145);
+          for (let i = 0; i < boards; i++)
+            box(g, w / boards - 0.008, h, d, -w / 2 + (w / boards) * (i + 0.5), h / 2, 0, i % 3 ? teak : mat("#b08c5f", 0.8));
+        } else if (id === "pool") {
+          const rim = 0.3;
+          // Hollow basin (walls + floor) so the water inside shows.
+          const basin = mat("#e9e6dc", 0.8),
+            wallH = h - 0.06;
+          box(g, w, wallH, rim, 0, wallH / 2, -d / 2 + rim / 2, basin);
+          box(g, w, wallH, rim, 0, wallH / 2, d / 2 - rim / 2, basin);
+          box(g, rim, wallH, d - 2 * rim, -w / 2 + rim / 2, wallH / 2, 0, basin);
+          box(g, rim, wallH, d - 2 * rim, w / 2 - rim / 2, wallH / 2, 0, basin);
+          box(g, w - 2 * rim, 0.04, d - 2 * rim, 0, 0.02, 0, mat("#bfe0ea", 0.6));
+          box(g, w - 2 * rim, 0.02, d - 2 * rim, 0, h - 0.12, 0, water);
+          box(g, w, 0.06, rim, 0, h - 0.03, -d / 2 + rim / 2, stone);
+          box(g, w, 0.06, rim, 0, h - 0.03, d / 2 - rim / 2, stone);
+          box(g, rim, 0.06, d - 2 * rim, -w / 2 + rim / 2, h - 0.03, 0, stone);
+          box(g, rim, 0.06, d - 2 * rim, w / 2 - rim / 2, h - 0.03, 0, stone);
+          // Steel ladder on the near end.
+          for (const x of [-0.18, 0.18]) box(g, 0.025, 0.5, 0.025, w / 2 - 0.6 + x, h + 0.15, d / 2 - rim - 0.02, mat("#d7dad6", 0.2, 0.8));
+        } else if (id === "lounger") {
+          for (const x of [-1, 1]) box(g, 0.04, 0.3, d, x * (w / 2 - 0.03), 0.15, 0, teak);
+          box(g, w, 0.07, d * 0.62, 0, 0.33, d * 0.19, m, 0.03);
+          const back = box(g, w, 0.07, d * 0.38, 0, 0.5, -d * 0.26, m, 0.03);
+          back.rotation.x = -0.6;
+        } else if (id === "gardenBench") {
+          for (let i = 0; i < 4; i++) box(g, w, 0.03, 0.1, 0, 0.45, -d / 2 + 0.1 + i * 0.12, teak);
+          for (let i = 0; i < 3; i++) box(g, w, 0.08, 0.025, 0, 0.6 + i * 0.1, -d / 2 + 0.04, teak);
+          for (const x of [-1, 1]) {
+            box(g, 0.05, 0.45, d - 0.1, x * (w / 2 - 0.1), 0.225, 0, dark);
+            box(g, 0.05, 0.85, 0.05, x * (w / 2 - 0.1), 0.425, -d / 2 + 0.04, dark);
+          }
+        } else if (id === "umbrellaTable") {
+          cyl(g, 0.5, 0.5, 0.04, 0, 0.74, 0, teak);
+          for (const a of [0, Math.PI / 2])
+            box(g, 0.8, 0.04, 0.05, 0, 0.36, 0, teak).rotation.y = a;
+          for (const [x, z] of [[0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]] as const)
+            box(g, 0.04, 0.72, 0.04, x, 0.36, z, teak);
+          cyl(g, 0.02, 0.02, h, 0, h / 2, 0, mat("#d7dad6", 0.3, 0.6));
+          cyl(g, 0.03, 1.3, 0.45, 0, h - 0.2, 0, mat(c.color, 0.95)); // canopy
+        }
       } else if (WALL_DECOR_IDS.has(id)) {
         // Thin wall pieces: the back (-z) sits on the wall face.
         const bottom = c.mount ?? 0,
@@ -929,7 +989,9 @@ export default function Scene3D(props: Props) {
       mat("#e0e2d7", 1),
     );
     ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.19;
+    // Just under floor level, so garden items placed outside the building
+    // stand on the ground (slab tops are at 0; no coplanar faces).
+    ground.position.y = -0.015;
     ground.receiveShadow = true;
     scene.add(ground);
     let content = new THREE.Group();

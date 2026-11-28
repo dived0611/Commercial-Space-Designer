@@ -1200,6 +1200,7 @@ export default function App() {
                     "Living",
                     "Dining",
                     "Kitchen",
+                    "Garden",
                     "Bedroom",
                     "Bathroom",
                     "Stairs",

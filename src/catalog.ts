@@ -392,6 +392,25 @@ CATALOG.push(
   { id: "mirrorRound", name: "Round mirror", category: "Wall decor", width: 0.7, depth: 0.04, height: 2.0, mount: 1.3, price: 18000, color: "#b39a62", description: "Brass frame / 70 cm", wall: true },
   { id: "artwork", name: "Framed artwork", category: "Wall decor", width: 1.0, depth: 0.04, height: 2.0, mount: 1.3, price: 26000, color: "#3e4239", description: "Abstract print / black frame", wall: true },
 );
+// Garden and outdoor. Lawn and deck are flat (< 6 cm), so they never block
+// walking or clash with what stands on them, like rugs.
+const garden = (id: string, name: string, [width, depth, height]: [number, number, number], price: number, color: string, description: string): CatalogItem => ({
+  id, name, category: "Garden", width, depth, height, price, color, description,
+});
+CATALOG.push(
+  garden("tree", "Shade tree", [2.6, 2.6, 4.6], 85000, "#6f8a52", "Deciduous / broad canopy"),
+  garden("olive", "Olive tree in pot", [1.1, 1.1, 2.3], 42000, "#8e9c78", "Silver foliage / terracotta pot"),
+  garden("hedge", "Hedge", [1.6, 0.6, 1.1], 18000, "#5f7a46", "Clipped boxwood"),
+  garden("lawn", "Lawn", [4.0, 4.0, 0.02], 24000, "#8fb27a", "Turf, 4 x 4 m"),
+  garden("deck", "Wooden deck", [3.0, 3.0, 0.05], 96000, "#b9976d", "Hardwood boards / terrace"),
+  garden("pool", "Pool", [4.0, 2.5, 0.4], 920000, "#5fa8c6", "Raised plunge pool / stone coping"),
+  garden("lounger", "Sun lounger", [0.7, 1.95, 0.75], 38000, "#e9e3d6", "Teak frame / outdoor cushion"),
+  garden("gardenBench", "Garden bench", [1.5, 0.6, 0.85], 34000, "#b9976d", "Teak slats / cast legs"),
+  garden("umbrellaTable", "Table with umbrella", [1.0, 1.0, 2.5], 56000, "#e3d7bc", "Round teak table / 2.6 m parasol"),
+);
+export const GARDEN_IDS = new Set(
+  CATALOG.filter((c) => c.category === "Garden").map((c) => c.id),
+);
 export const WALL_DECOR_IDS = new Set(
   CATALOG.filter((c) => c.category === "Wall decor").map((c) => c.id),
 );

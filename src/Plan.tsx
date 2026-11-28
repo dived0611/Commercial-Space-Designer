@@ -9,6 +9,7 @@ import {
   KITCHEN_IDS,
   LIVING_IDS,
   WALL_DECOR_IDS,
+  GARDEN_IDS,
 } from "./catalog";
 import { isStair, stairKind, stairPath, stairSteps, type StairKind } from "./stairs";
 
@@ -349,6 +350,137 @@ function KitchenSymbol({
       )}
     </>
   );
+}
+/** Plan symbol of a garden item. */
+function GardenSymbol({ id, w, d, stroke }: { id: string; w: number; d: number; stroke: string }) {
+  const green = "#8fa877";
+  if (id === "tree" || id === "olive")
+    return (
+      <>
+        <circle r={w / 2} fill={id === "tree" ? green : "#a8b493"} fillOpacity=".55" stroke={stroke} strokeWidth=".024" />
+        {Array.from({ length: 8 }, (_, i) => {
+          const a = (i / 8) * Math.PI * 2;
+          return <path key={i} d={`M0 0 L${Math.cos(a) * w * 0.38} ${Math.sin(a) * w * 0.38}`} stroke="#6f8a52" strokeWidth=".02" />;
+        })}
+        <circle r=".08" fill="#6b5440" />
+      </>
+    );
+  if (id === "umbrellaTable")
+    return (
+      <>
+        <circle r="1.3" fill="#e3d7bc" fillOpacity=".25" stroke="#b5a585" strokeWidth=".016" strokeDasharray=".08 .05" />
+        <circle r={w / 2} fill="#c9a77b" fillOpacity=".6" stroke={stroke} strokeWidth=".024" />
+      </>
+    );
+  const rect = (fill: string, o = 0.6) => (
+    <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={id === "hedge" ? 0.15 : 0.02} fill={fill} fillOpacity={o} stroke={stroke} strokeWidth=".02" />
+  );
+  if (id === "pool")
+    return (
+      <>
+        {rect("#e2dccb", 0.9)}
+        <rect x={-w / 2 + 0.3} y={-d / 2 + 0.3} width={w - 0.6} height={d - 0.6} fill="#7fbcd6" stroke="#5a96b0" strokeWidth=".016" />
+      </>
+    );
+  if (id === "deck")
+    return (
+      <>
+        {rect("#c9a77b", 0.5)}
+        {Array.from({ length: Math.round(w / 0.145) - 1 }, (_, i) => -w / 2 + (i + 1) * (w / Math.round(w / 0.145))).map((x) => (
+          <path key={x} d={`M${x} ${-d / 2} V${d / 2}`} stroke="#a98457" strokeWidth=".008" />
+        ))}
+      </>
+    );
+  if (id === "lawn")
+    return (
+      <>
+        {rect("#9cc285", 0.4)}
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} fill="url(#plan-grid)" />
+      </>
+    );
+  if (id === "lounger")
+    return (
+      <>
+        {rect("#e9e3d6", 0.9)}
+        <rect x={-w / 2 + 0.03} y={-d / 2 + 0.03} width={w - 0.06} height={d * 0.36} fill="#d9d1bd" stroke={stroke} strokeWidth=".012" />
+      </>
+    );
+  return rect(id === "hedge" ? "#6f8a52" : "#c9a77b", id === "hedge" ? 0.7 : 0.6);
+}
+/** Catalog card picture of a garden item. */
+function GardenGlyph({ id }: { id: string }) {
+  const edge = "#7d7f74";
+  switch (id) {
+    case "tree":
+      return (
+        <>
+          <path d="M48 70V40h4v30Z" fill="#6b5440" />
+          <circle cx="50" cy="28" r="18" fill="#6f8a52" />
+          <circle cx="36" cy="34" r="11" fill="#7f9a5e" />
+          <circle cx="64" cy="34" r="11" fill="#5f7a46" />
+          <circle cx="52" cy="16" r="10" fill="#7f9a5e" />
+        </>
+      );
+    case "olive":
+      return (
+        <>
+          <path d="M38 52h24l-3 18H41Z" fill="#bc8668" />
+          <path d="M50 52V30" stroke="#7a6a55" strokeWidth="2.5" />
+          <circle cx="50" cy="24" r="12" fill="#9aa886" />
+          <circle cx="40" cy="30" r="8" fill="#a8b493" />
+          <circle cx="60" cy="29" r="8" fill="#8e9c78" />
+        </>
+      );
+    case "hedge":
+      return <path d="M12 60V36q4-10 12-6 6-10 14-4 8-8 14 0 8-8 14 0 8-6 12 4v30Z" fill="#5f7a46" stroke="#4d6639" strokeWidth="1.2" />;
+    case "lawn":
+      return (
+        <>
+          <path d="m8 44 42-18 42 18-42 18Z" fill="#8fb27a" stroke="#6f8a52" strokeWidth="1.2" />
+          <path d="M30 42v-4M44 48v-4M58 40v-4M68 46v-4M40 36v-4" stroke="#6f8a52" strokeWidth="1.2" />
+        </>
+      );
+    case "deck":
+      return (
+        <>
+          <path d="m8 44 42-18 42 18-42 18Z" fill="#c9a77b" stroke="#a98457" strokeWidth="1.2" />
+          <path d="m22 38 42 18M36 32l42 18M50 26l40 17" stroke="#a98457" strokeWidth="1" />
+        </>
+      );
+    case "pool":
+      return (
+        <>
+          <path d="m6 42 44-20 44 20-44 20Z" fill="#e2dccb" stroke={edge} strokeWidth="1.2" />
+          <path d="m18 42 32-14 32 14-32 14Z" fill="#7fbcd6" />
+          <path d="M6 42v8l44 20 44-20v-8L50 62Z" fill="#d6d0bf" stroke={edge} strokeWidth="1.2" />
+        </>
+      );
+    case "lounger":
+      return (
+        <>
+          <path d="m14 52 40-18 30 13-40 18Z" fill="#e9e3d6" stroke={edge} strokeWidth="1.2" />
+          <path d="m54 34 10-18 22 10-2 22Z" fill="#e9e3d6" stroke={edge} strokeWidth="1.2" />
+          <path d="M18 54v10M44 64v6M82 48v10" stroke="#a98457" strokeWidth="2.2" />
+        </>
+      );
+    case "umbrellaTable":
+      return (
+        <>
+          <path d="M14 26 50 6l36 20Z" fill="#e3d7bc" stroke={edge} strokeWidth="1.2" />
+          <path d="M50 26v42" stroke="#9aa09a" strokeWidth="2" />
+          <ellipse cx="50" cy="52" rx="16" ry="6" fill="#c9a77b" stroke={edge} strokeWidth="1.2" />
+          <path d="M40 56v12M60 56v12" stroke="#a98457" strokeWidth="2" />
+        </>
+      );
+    default: // garden bench
+      return (
+        <>
+          <path d="m12 40 46-16 30 11-46 17Z" fill="#c9a77b" stroke={edge} strokeWidth="1.2" />
+          <path d="M58 24V10l30 12v13" fill="#c9a77b" stroke={edge} strokeWidth="1.2" />
+          <path d="M16 42v18M42 52v18M84 36v18" stroke="#3e4239" strokeWidth="2.2" />
+        </>
+      );
+  }
 }
 /** Plan symbol of a curtain, blind, mirror or artwork (back on the wall). */
 function WallDecorSymbol({ id, w, d, stroke }: { id: string; w: number; d: number; stroke: string }) {
@@ -989,6 +1121,8 @@ export function ItemGlyph({
             </>
           )}
         </>
+      ) : GARDEN_IDS.has(id) ? (
+        <GardenGlyph id={id} />
       ) : WALL_DECOR_IDS.has(id) ? (
         <WallDecorGlyph id={id} />
       ) : LIVING_IDS.has(id) ? (
@@ -1863,7 +1997,9 @@ export default function Plan(p: Props) {
                 strokeWidth=".025"
                 strokeDasharray={warning ? ".08 .04" : undefined}
               />
-              {WALL_DECOR_IDS.has(id) ? (
+              {GARDEN_IDS.has(id) ? (
+                <GardenSymbol id={id} w={s.width} d={s.depth} stroke={stroke} />
+              ) : WALL_DECOR_IDS.has(id) ? (
                 <WallDecorSymbol id={id} w={s.width} d={s.depth} stroke={stroke} />
               ) : LIVING_IDS.has(id) ? (
                 <LivingSymbol
