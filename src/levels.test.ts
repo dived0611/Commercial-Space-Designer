@@ -6,6 +6,8 @@ import {
   addLevel,
   addWall,
   FLOOR_SLAB,
+  canWalk,
+  stairAt,
   checked,
   clone,
   floorToFloor,
@@ -167,5 +169,57 @@ describe("multiple floors", () => {
     for (let i = 1; i < MAX_FLOORS; i++) many = addLevel(many);
     expect(levelIds(many)).toHaveLength(MAX_FLOORS);
     expect(() => addLevel(many)).toThrow(/Limit/);
+  });
+});
+
+describe("walking up stairs", () => {
+  // 8 x 6 m room with a north-running stair whose bottom step is at y = 5.
+  const withStair = () => {
+    let d = createExample("blank").designs[0];
+    for (const [a, b] of [
+      [{ x: 0, y: 0 }, { x: 8, y: 0 }],
+      [{ x: 8, y: 0 }, { x: 8, y: 6 }],
+      [{ x: 8, y: 6 }, { x: 0, y: 6 }],
+      [{ x: 0, y: 6 }, { x: 0, y: 0 }],
+    ])
+      d = addWall(d, a, b);
+    d = clone(d);
+    d.furniture.push({
+      id: "st",
+      catalogId: "stair",
+      x: 2,
+      y: 3,
+      rotation: 0,
+      height: floorToFloor(d),
+    });
+    return checked(d);
+  };
+
+  it("rises from 0 at the bottom step to full height at the top", () => {
+    const d = withStair(),
+      H = floorToFloor(d);
+    expect(stairAt(d, { x: 2, y: 5.09 })!.u).toBeCloseTo(0, 1);
+    expect(stairAt(d, { x: 2, y: 3 })!.rise).toBeCloseTo(H / 2, 9);
+    expect(stairAt(d, { x: 2, y: 0.91 })!.u).toBeCloseTo(1, 1);
+    expect(stairAt(d, { x: 4, y: 3 })).toBeNull();
+  });
+
+  it("is entered from the bottom end only, never from the sides", () => {
+    const d = withStair();
+    expect(canWalk(d, { x: 2, y: 5.6 }, { x: 2, y: 4.8 })).toBe(true); // bottom
+    expect(canWalk(d, { x: 2, y: 4.8 }, { x: 2, y: 1.2 })).toBe(true); // climb
+    expect(canWalk(d, { x: 3.2, y: 2 }, { x: 2.3, y: 2 })).toBe(false); // side, high
+    expect(canWalk(d, { x: 2.3, y: 2 }, { x: 3.2, y: 2 })).toBe(false); // step off, high
+  });
+
+  it("from the floor above, the opening is entered from its top end only", () => {
+    const below = withStair(),
+      above = clone(below);
+    above.furniture = [];
+    // Arrive over the top of the flight (u near 1): allowed.
+    expect(canWalk(above, { x: 2, y: 0.4 }, { x: 2, y: 1.2 }, 0.18, below)).toBe(true);
+    // Stepping into the hole from its side or the bottom end: blocked.
+    expect(canWalk(above, { x: 3.4, y: 3 }, { x: 2.3, y: 3 }, 0.18, below)).toBe(false);
+    expect(canWalk(above, { x: 2, y: 5.8 }, { x: 2, y: 4.6 }, 0.18, below)).toBe(false);
   });
 });

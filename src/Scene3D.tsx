@@ -12,6 +12,7 @@ import {
   detectRooms,
   roomFloorMaterial,
   FLOOR_SLAB,
+  stairAt,
   stairOpenings,
   furnitureSize,
   openingPose,
@@ -44,6 +45,9 @@ type Props = {
   elevation?: number;
   /** Floors below it, drawn for context but not pickable or walkable. */
   below?: { design: Design; elevation: number }[];
+  /** Walkthrough reached the top/bottom of a stair: move one floor up (1) or
+   * down (-1). Returns false when there is no such floor. */
+  onLevelChange?: (dir: 1 | -1) => boolean;
   selectedIds: string[];
   onSelect: (id: string, additive?: boolean) => void;
   mode: "orbit" | "walk";
@@ -569,6 +573,9 @@ export default function Scene3D(props: Props) {
     let context = new THREE.Group(); // floors below the edited one
     scene.add(context);
     const elevation = () => current.current.elevation ?? 0;
+    // The floor a stair-triggered level change was requested from; no new
+    // request is made until the edited floor actually changes.
+    let levelRequest: Design | null = null;
     let outlines = new THREE.Group();
     scene.add(outlines);
     const customLoaded = new Map<string, THREE.Group>();
@@ -1268,11 +1275,26 @@ export default function Scene3D(props: Props) {
             ((-x / len) * Math.sin(walkYaw) + (z / len) * Math.cos(walkYaw)) *
             speed;
         const d = current.current.design,
+          below = current.current.below?.at(-1)?.design,
           p = { x: camera.position.x, y: camera.position.z };
-        if (canWalk(d, p, { x: p.x + dx, y: p.y })) camera.position.x += dx;
+        if (canWalk(d, p, { x: p.x + dx, y: p.y }, 0.18, below))
+          camera.position.x += dx;
         const q = { x: camera.position.x, y: camera.position.z };
-        if (canWalk(d, q, { x: q.x, y: q.y + dz })) camera.position.z += dz;
-        camera.position.y = elevation() + 1.65;
+        if (canWalk(d, q, { x: q.x, y: q.y + dz }, 0.18, below))
+          camera.position.z += dz;
+        // Stairs: the eye follows the steps; near the top of a flight we
+        // move to the floor above, and part-way down an opening to the floor
+        // below (the gap between 0.97 and 0.9 stops flip-flopping).
+        const at = { x: camera.position.x, y: camera.position.z },
+          up = stairAt(d, at),
+          down = below ? stairAt(below, at) : null,
+          waiting = levelRequest === d;
+        if (!waiting && up && up.u >= 0.97 && current.current.onLevelChange?.(1))
+          levelRequest = d;
+        else if (!waiting && down && down.u < 0.9 && current.current.onLevelChange?.(-1))
+          levelRequest = d;
+        const lift = up ? up.rise : down ? down.rise - down.height : 0;
+        camera.position.y = elevation() + lift + 1.65;
       } else controls.update();
       renderer.render(scene, camera);
     };

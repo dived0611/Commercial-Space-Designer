@@ -1574,6 +1574,13 @@ export default function App() {
                   design={design}
                   elevation={floors.elevation}
                   below={floors.below}
+                  onLevelChange={(dir) => {
+                    const ids = levelIds(base),
+                      next = ids[ids.indexOf(activeLevel) + dir];
+                    if (!next) return false;
+                    switchLevel(next);
+                    return true;
+                  }}
                   selectedIds={selected}
                   onSelect={select}
                   mode={walk}

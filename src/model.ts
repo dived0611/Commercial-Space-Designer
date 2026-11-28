@@ -920,7 +920,8 @@ export function canOccupy(d: Design, p: Vec2, radius = 0.18) {
   }
   for (const f of d.furniture) {
     const s = furnitureSize(f);
-    if (s.height < 0.06) continue;
+    // Staircases are walkable; canWalk limits where you can get on/off.
+    if (s.height < 0.06 || f.catalogId === STAIR_ID) continue;
     const a = (-f.rotation * Math.PI) / 180,
       dx = p.x - f.x,
       dy = p.y - f.y,
@@ -936,20 +937,54 @@ export function canOccupy(d: Design, p: Vec2, radius = 0.18) {
   }
   return true;
 }
-export function canWalk(d: Design, from: Vec2, to: Vec2, radius = 0.18) {
+/** Where a point is on a staircase: `u` runs 0 at the bottom step to 1 at
+ * the top (toward the plan's UP arrow); `rise` is the height there. */
+export function stairAt(d: Design, p: Vec2) {
+  for (const f of d.furniture) {
+    if (f.catalogId !== STAIR_ID) continue;
+    const s = furnitureSize(f),
+      a = (-f.rotation * Math.PI) / 180,
+      dx = p.x - f.x,
+      dy = p.y - f.y,
+      x = dx * Math.cos(a) - dy * Math.sin(a),
+      y = dx * Math.sin(a) + dy * Math.cos(a);
+    if (Math.abs(x) <= s.width / 2 && Math.abs(y) <= s.depth / 2) {
+      const u = Math.min(1, Math.max(0, (s.depth / 2 - y) / s.depth));
+      return { id: f.id, u, rise: u * s.height, height: s.height };
+    }
+  }
+  return null;
+}
+/** A flight may only be entered or left at its bottom end (or, from the
+ * floor above, at its top end); its sides are a drop. */
+export const STAIR_ENTRY = 0.25;
+export function canWalk(
+  d: Design,
+  from: Vec2,
+  to: Vec2,
+  radius = 0.18,
+  /** The floor below, whose stairs arrive through openings in this one. */
+  below?: Design,
+) {
   const n = Math.max(1, Math.ceil(distance(from, to) / 0.05));
-  for (let i = 1; i <= n; i++)
-    if (
-      !canOccupy(
-        d,
-        {
-          x: from.x + ((to.x - from.x) * i) / n,
-          y: from.y + ((to.y - from.y) * i) / n,
-        },
-        radius,
-      )
-    )
-      return false;
+  let prev = from;
+  for (let i = 1; i <= n; i++) {
+    const p = {
+      x: from.x + ((to.x - from.x) * i) / n,
+      y: from.y + ((to.y - from.y) * i) / n,
+    };
+    const was = stairAt(d, prev),
+      is = stairAt(d, p);
+    if (!!was !== !!is && (was ?? is)!.u > STAIR_ENTRY) return false;
+    if (below) {
+      const wasDown = stairAt(below, prev),
+        isDown = stairAt(below, p);
+      if (!!wasDown !== !!isDown && (wasDown ?? isDown)!.u < 1 - STAIR_ENTRY)
+        return false;
+    }
+    if (!canOccupy(d, p, radius)) return false;
+    prev = p;
+  }
   return true;
 }
 export function quantities(d: Design) {
