@@ -13,6 +13,8 @@ import {
   detectRooms,
   roomFloorMaterial,
   FLOOR_SLAB,
+  doorStyle,
+  slideOpen,
   stairAt,
   stairOpenings,
   furnitureSize,
@@ -1111,20 +1113,39 @@ export default function Scene3D(props: Props) {
             0,
             stone,
           );
-          const leaf = new THREE.Group();
-          leaf.rotation.y = (-o.angle * Math.PI) / 180;
-          box(
-            leaf,
-            o.width,
-            0.0 + o.height,
-            0.045,
-            o.width / 2,
-            o.height / 2,
-            0,
-            oak,
-          );
-          box(leaf, 0.018, 0.22, 0.05, o.width - 0.1, 1, 0.043, brass);
-          g.add(leaf);
+          // Leaves by style. Local x runs along the wall from the opening's
+          // start; a positive swing turns a leaf toward +z (the plan's +y).
+          const style = doorStyle(o),
+            pane = mat("#c4d8d6", 0.08, 0.1);
+          pane.transparent = true;
+          pane.opacity = 0.3;
+          pane.depthWrite = false;
+          /** One leaf of length `lw`, hinged at x = hx, opening toward +z. */
+          const leaf = (hx: number, lw: number, mirror: boolean) => {
+            const l = new THREE.Group(),
+              dir = mirror ? -1 : 1;
+            l.position.x = hx;
+            l.rotation.y = (dir * -o.angle * Math.PI) / 180;
+            if (style === "glass") {
+              // Slim oak frame around a glass panel.
+              for (const x of [0.03, lw - 0.03]) box(l, 0.06, o.height, 0.045, dir * x, o.height / 2, 0, oak);
+              for (const y of [0.05, o.height - 0.05]) box(l, lw, 0.1, 0.045, (dir * lw) / 2, y, 0, oak);
+              box(l, lw - 0.12, o.height - 0.2, 0.012, (dir * lw) / 2, o.height / 2, 0, pane);
+            } else box(l, lw, o.height, 0.045, (dir * lw) / 2, o.height / 2, 0, oak);
+            box(l, 0.018, 0.22, 0.05, dir * (lw - 0.08), 1, 0.043, brass);
+            g.add(l);
+          };
+          if (style === "double") {
+            leaf(0, o.width / 2, false);
+            leaf(o.width, o.width / 2, true);
+          } else if (style === "sliding") {
+            // Panel on the +z face, slid toward -x along a top track.
+            const shift = o.width * slideOpen(o),
+              z = w.thickness / 2 + 0.035;
+            box(g, o.width, o.height - 0.02, 0.035, o.width / 2 - shift, (o.height - 0.02) / 2 + 0.01, z, oak);
+            box(g, 0.02, 0.3, 0.03, o.width - shift - 0.08, 1, z + 0.03, brass);
+            box(g, o.width * 2 + 0.06, 0.04, 0.05, 0, o.height + 0.03, z, dark);
+          } else leaf(0, o.width, false);
           if (!cut) {
             for (const x of [0, o.width])
               box(g, 0.045, o.height, 0.065, x, o.height / 2, 0, oak);

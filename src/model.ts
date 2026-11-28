@@ -30,8 +30,13 @@ export type Opening = {
   width: number;
   height: number;
   sill: number;
+  /** Door: swing in degrees. Sliding door: how far it is open (90 = fully). */
   angle: number;
+  /** Door style; absent = "single" (older files). Ignored for windows. */
+  style?: DoorStyle;
 };
+export type DoorStyle = "single" | "double" | "glass" | "sliding";
+export const DOOR_STYLES: DoorStyle[] = ["single", "double", "glass", "sliding"];
 export type Furniture = Vec2 & {
   id: string;
   catalogId: string;
@@ -569,15 +574,61 @@ export function openingPose(d: Design, o: Opening) {
     uy = e ? (e.y - p.y) / l : p.uy;
   return { x: p.x, y: p.y, ux, uy, rotation: Math.atan2(uy, ux) };
 }
-export function doorRegion(d: Design, o: Opening): Vec2[] {
+/* ---------- Doors ----------
+ * In a door's local frame x runs along the wall from the opening's start and
+ * y points to the side the door swings into. These helpers describe every
+ * style once for the plan, 3D, clearance checks and walking. */
+export const doorStyle = (o: Opening): DoorStyle => o.style ?? "single";
+/** Sliding door: open fraction 0..1 (angle 90 = fully open). */
+export const slideOpen = (o: Opening) => Math.min(1, Math.max(0, o.angle / 90));
+/** Swinging leaves as hinge -> tip segments (none for a sliding door). */
+export function doorLeaves(o: Opening): { hinge: Vec2; tip: Vec2 }[] {
+  const a = (o.angle * Math.PI) / 180,
+    w = o.width;
+  switch (doorStyle(o)) {
+    case "sliding":
+      return [];
+    case "double":
+      return [
+        { hinge: { x: 0, y: 0 }, tip: { x: (Math.cos(a) * w) / 2, y: (Math.sin(a) * w) / 2 } },
+        { hinge: { x: w, y: 0 }, tip: { x: w - (Math.cos(a) * w) / 2, y: (Math.sin(a) * w) / 2 } },
+      ];
+    default:
+      return [{ hinge: { x: 0, y: 0 }, tip: { x: Math.cos(a) * w, y: Math.sin(a) * w } }];
+  }
+}
+/** Local frame -> plan coordinates for an opening. */
+export function doorToPlan(d: Design, o: Opening) {
   const p = openingPose(d, o);
-  return [
-    p,
-    ...Array.from({ length: 17 }, (_, i) => {
-      const a = p.rotation + ((Math.PI / 2) * i) / 16;
-      return { x: p.x + Math.cos(a) * o.width, y: p.y + Math.sin(a) * o.width };
-    }),
-  ];
+  return (q: Vec2): Vec2 => ({
+    x: p.x + p.ux * q.x - p.uy * q.y,
+    y: p.y + p.uy * q.x + p.ux * q.y,
+  });
+}
+/** Swing clearance: one quarter circle per leaf (none when sliding). */
+export function doorRegions(d: Design, o: Opening): Vec2[][] {
+  const toPlan = doorToPlan(d, o),
+    sector = (c: Vec2, r: number, from: number) =>
+      [c, ...Array.from({ length: 17 }, (_, i) => {
+        const a = from + ((Math.PI / 2) * i) / 16;
+        return { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r };
+      })].map(toPlan);
+  switch (doorStyle(o)) {
+    case "sliding":
+      return [];
+    case "double":
+      return [sector({ x: 0, y: 0 }, o.width / 2, 0), sector({ x: o.width, y: 0 }, o.width / 2, Math.PI / 2)];
+    default:
+      return [sector({ x: 0, y: 0 }, o.width, 0)];
+  }
+}
+/** The free stretch of the opening (along the wall, local x) for walking. */
+export function doorClear(o: Opening): [number, number] | null {
+  if (doorStyle(o) === "sliding") {
+    const f = slideOpen(o);
+    return f > 0 ? [o.width * (1 - f), o.width] : null;
+  }
+  return o.angle >= 55 ? [0, o.width] : null;
 }
 export type Warning = {
   ids: string[];
@@ -618,7 +669,7 @@ export function collisionWarnings(d: Design): Warning[] {
         });
     }
     for (const o of d.openings.filter((o) => o.type === "door"))
-      if (overlapDepth(poly, doorRegion(d, o)) > 0)
+      if (doorRegions(d, o).some((region) => overlapDepth(poly, region) > 0))
         out.push({
           ids: [f.id, o.id],
           kind: "clearance",
@@ -814,7 +865,8 @@ export function validateDesign(d: Design): string[] {
       o.sill + o.height > w.height ||
       o.angle < 0 ||
       o.angle > 110 ||
-      (o.type === "door" && o.sill !== 0)
+      (o.type === "door" && o.sill !== 0) ||
+      (o.style !== undefined && !DOOR_STYLES.includes(o.style))
     )
       errors.push(
         "Opening does not fit its host. Keep 0.05 m at each end, valid elevation, and a 0-110 degree door angle. Move or resize the opening first.",
@@ -1103,20 +1155,21 @@ export function canOccupy(d: Design, p: Vec2, radius = 0.18) {
         o.type === "door" &&
         o.sill === 0 &&
         o.height > 1.9 &&
-        o.angle >= 55 &&
-        t > o.offset + radius &&
-        t < o.offset + o.width - radius,
+        !!doorClear(o) &&
+        t > o.offset + doorClear(o)![0] + radius &&
+        t < o.offset + doorClear(o)![1] - radius,
     );
     if (!portal) return false;
   }
   for (const o of d.openings.filter((o) => o.type === "door")) {
-    const a = openingPose(d, o),
-      angle = a.rotation + (o.angle * Math.PI) / 180,
-      b = {
-        x: a.x + Math.cos(angle) * o.width,
-        y: a.y + Math.sin(angle) * o.width,
-      };
-    if (pointSegmentDistance(p, a, b) < radius + 0.022) return false;
+    const toPlan = doorToPlan(d, o),
+      parts = doorLeaves(o).map((l) => [toPlan(l.hinge), toPlan(l.tip)]);
+    if (doorStyle(o) === "sliding") {
+      const shut = o.width * (1 - slideOpen(o));
+      if (shut > 0) parts.push([toPlan({ x: 0, y: 0 }), toPlan({ x: shut, y: 0 })]);
+    }
+    for (const [a, b] of parts)
+      if (pointSegmentDistance(p, a, b) < radius + 0.022) return false;
   }
   for (const f of d.furniture) {
     const s = furnitureSize(f);
@@ -1316,6 +1369,21 @@ export function designQuantities(d: Design) {
     schedule,
   };
 }
+/** Door symbol for the SVG export, in the opening's local frame. */
+function doorSVG(o: Opening) {
+  const w = o.width,
+    style = doorStyle(o),
+    stroke = `fill="none" stroke="#799079" stroke-width=".025"`;
+  if (style === "sliding") {
+    const shift = w * slideOpen(o);
+    return `<line x1="${-shift}" y1=".14" x2="${w - shift}" y2=".14" stroke="#799079" stroke-width=".05"/><line x1="${-w}" y1=".2" x2="${w}" y2=".2" stroke="#799079" stroke-width=".01" stroke-dasharray=".05 .04"/>`;
+  }
+  if (style === "double") {
+    const r = w / 2;
+    return `<path d="M0 0 L0 ${r} M${r} 0 A${r} ${r} 0 0 1 0 ${r} M${w} 0 L${w} ${r} M${r} 0 A${r} ${r} 0 0 0 ${w} ${r}" ${stroke}/>`;
+  }
+  return `<path d="M0 0 L0 ${w} M${w} 0 A${w} ${w} 0 0 1 0 ${w}" ${stroke}/>`;
+}
 const esc = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 export function exportSVG(d: Design) {
@@ -1353,7 +1421,7 @@ export function exportSVG(d: Design) {
       .map((o) => {
         const p = openingPose(d, o),
           rotation = (p.rotation * 180) / Math.PI;
-        return `<g data-id="${o.id}" transform="translate(${p.x} ${p.y}) rotate(${rotation})"><rect x="0" y="-.12" width="${o.width}" height=".24" fill="#faf9f5" stroke="#779394" stroke-width=".025"/>${o.type === "door" ? `<path d="M0 0 L0 ${o.width} M${o.width} 0 A${o.width} ${o.width} 0 0 1 0 ${o.width}" fill="none" stroke="#799079" stroke-width=".025"/>` : `<line x1="0" y1="0" x2="${o.width}" y2="0" stroke="#779394" stroke-width=".04"/>`}</g>`;
+        return `<g data-id="${o.id}" transform="translate(${p.x} ${p.y}) rotate(${rotation})"><rect x="0" y="-.12" width="${o.width}" height=".24" fill="#faf9f5" stroke="#779394" stroke-width=".025"/>${o.type === "door" ? doorSVG(o) : `<line x1="0" y1="0" x2="${o.width}" y2="0" stroke="#779394" stroke-width=".04"/>`}</g>`;
       })
       .join("") +
     d.furniture

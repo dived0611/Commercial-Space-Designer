@@ -38,8 +38,11 @@ import {
   distance,
   furnitureSize,
   openingPose,
+  doorLeaves,
+  doorStyle,
   polygonCentroid,
   projectPoint,
+  slideOpen,
   roomFloorMaterial,
   floorToFloor,
   stairOpenings,
@@ -51,6 +54,7 @@ import {
   wallPoints,
   wallProject,
   type Design,
+  type Opening,
   type Vec2,
   type Warning,
 } from "./model";
@@ -83,6 +87,62 @@ type Props = {
   warnings: Warning[];
   fitKey: number;
 };
+/** Plan symbol of a door, in the opening's local frame (x along the wall,
+ * y toward the swing side). */
+function DoorSymbol({
+  o,
+  wallThickness,
+  selected,
+}: {
+  o: Opening;
+  wallThickness: number;
+  selected: boolean;
+}) {
+  const w = o.width,
+    leaf = selected ? "#d68a53" : "#789075",
+    style = doorStyle(o);
+  if (style === "sliding") {
+    const shift = w * slideOpen(o),
+      y = wallThickness / 2 + 0.035;
+    return (
+      <>
+        <line x1={-w} x2={w} y1={y + 0.03} y2={y + 0.03} stroke="#9ca58e" strokeWidth=".012" strokeDasharray=".05 .03" />
+        <rect x={-shift} y={y - 0.02} width={w} height=".04" fill={selected ? "#f3d9c4" : "#dfe6d6"} stroke={leaf} strokeWidth=".02" />
+        <path d={`M${w * 0.7 - shift} ${y + 0.12} h${-w * 0.4} m.08 -.06 l-.08 .06 .08 .06`} fill="none" stroke="#9ca58e" strokeWidth=".015" />
+      </>
+    );
+  }
+  const leaves = doorLeaves(o),
+    arcs =
+      style === "double"
+        ? `M${w / 2} 0 A${w / 2} ${w / 2} 0 0 1 0 ${w / 2} M${w / 2} 0 A${w / 2} ${w / 2} 0 0 0 ${w} ${w / 2}`
+        : `M${w} 0 A${w} ${w} 0 0 1 0 ${w}`;
+  return (
+    <>
+      <path d={arcs} fill="none" stroke="#9ca58e" strokeWidth=".018" strokeDasharray=".05 .03" />
+      {leaves.map((l, i) =>
+        style === "glass" ? (
+          <g key={i}>
+            <path d={`M${l.hinge.x} ${l.hinge.y} L${l.tip.x} ${l.tip.y}`} stroke={leaf} strokeWidth=".05" />
+            <path d={`M${l.hinge.x} ${l.hinge.y} L${l.tip.x} ${l.tip.y}`} stroke="#d4ecef" strokeWidth=".022" />
+          </g>
+        ) : (
+          <path key={i} d={`M${l.hinge.x} ${l.hinge.y} L${l.tip.x} ${l.tip.y}`} stroke={leaf} strokeWidth=".045" />
+        ),
+      )}
+      {/* Shaded swing area: one quarter circle per leaf. */}
+      <path
+        d={
+          style === "double"
+            ? `M0 0 L${w / 2} 0 A${w / 2} ${w / 2} 0 0 1 0 ${w / 2} Z M${w} 0 L${w / 2} 0 A${w / 2} ${w / 2} 0 0 0 ${w} ${w / 2} Z`
+            : `M0 0 L${w} 0 A${w} ${w} 0 0 1 0 ${w} Z`
+        }
+        fill="#9aab73"
+        opacity=".07"
+      />
+    </>
+  );
+}
 /** Plan symbol of a staircase: treads, outline and the UP walking line. */
 function StairSymbol({
   kind,
@@ -1606,8 +1666,7 @@ export default function Plan(p: Props) {
           const pose = openingPose(p.design, o),
             selected = p.selectedIds.includes(o.id),
             w = p.design.walls.find((w) => w.id === o.wallId)!,
-            r = o.width,
-            angle = (o.angle * Math.PI) / 180;
+            r = o.width;
           return (
             <g
               key={o.id}
@@ -1625,25 +1684,7 @@ export default function Plan(p: Props) {
                 strokeWidth=".02"
               />
               {o.type === "door" ? (
-                <>
-                  <path
-                    d={`M${r} 0 A${r} ${r} 0 0 1 0 ${r}`}
-                    fill="none"
-                    stroke="#9ca58e"
-                    strokeWidth=".018"
-                    strokeDasharray=".05 .03"
-                  />
-                  <path
-                    d={`M0 0 L${Math.cos(angle) * r} ${Math.sin(angle) * r}`}
-                    stroke={selected ? "#d68a53" : "#789075"}
-                    strokeWidth=".045"
-                  />
-                  <path
-                    d={`M0 0 L${r} 0 A${r} ${r} 0 0 1 0 ${r} Z`}
-                    fill="#9aab73"
-                    opacity=".07"
-                  />
-                </>
+                <DoorSymbol o={o} wallThickness={w.thickness} selected={selected} />
               ) : (
                 <>
                   <line

@@ -3341,3 +3341,24 @@ th:last-child {
     font-size: 9px;
   }
 }
+
+.door-styles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin: 4px 0 10px;
+}
+.door-styles button {
+  height: 28px;
+  border: 1px solid #e2e7d7;
+  border-radius: 4px;
+  background: #fff;
+  font-size: 10px;
+  color: #5f6a55;
+}
+.door-styles button.active {
+  background: #e8efdc;
+  border-color: #b9cba0;
+  color: #44523a;
+  font-weight: 600;
+}

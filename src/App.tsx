@@ -62,6 +62,7 @@ import {
 import { createExample, createStressDesign } from "./examples";
 import { clientSheetHTML } from "./sheet";
 import {
+  DOOR_STYLES,
   GROUND,
   addLevel,
   checked,
@@ -70,6 +71,7 @@ import {
   copyWalls,
   deleteEntities,
   designQuantities,
+  doorStyle,
   detectRooms,
   duplicateEntities,
   exportCSV,
@@ -85,6 +87,7 @@ import {
   levelName,
   levelView,
   roomFloorMaterial,
+  slideOpen,
   withLevel,
   uid,
   updateWallLength,
@@ -2097,6 +2100,50 @@ export default function App() {
                   />
                 ) : (
                   <>
+                    <div className="door-styles" role="group" aria-label="Door style">
+                      {DOOR_STYLES.map((s) => (
+                        <button
+                          key={s}
+                          data-testid={`door-style-${s}`}
+                          className={doorStyle(selectedOpening) === s ? "active" : ""}
+                          onClick={() =>
+                            edit((d) => {
+                              const o = d.openings.find((o) => o.id === selectedOpening.id)!;
+                              if (s === "single") delete o.style;
+                              else o.style = s;
+                            })
+                          }
+                        >
+                          {{ single: "Single", double: "Double", glass: "Glass", sliding: "Sliding" }[s]}
+                        </button>
+                      ))}
+                    </div>
+                    {doorStyle(selectedOpening) === "sliding" ? (
+                      <Range
+                        label="Open"
+                        value={slideOpen(selectedOpening)}
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        unit="%"
+                        onPreview={(v) =>
+                          edit(
+                            (d) =>
+                              (d.openings.find((o) => o.id === selectedOpening.id)!.angle =
+                                Math.round(v * 90)),
+                            false,
+                          )
+                        }
+                        onChange={(v) =>
+                          edit(
+                            (d) =>
+                              (d.openings.find((o) => o.id === selectedOpening.id)!.angle =
+                                Math.round(v * 90)),
+                          )
+                        }
+                      />
+                    ) : (
+                    <>
                     <NumberField
                       label="Door angle"
                       unit="°"
@@ -2136,6 +2183,8 @@ export default function App() {
                         )
                       }
                     />
+                    </>
+                    )}
                     <button
                       className="outline-button full"
                       onClick={() =>
