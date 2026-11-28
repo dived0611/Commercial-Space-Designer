@@ -5,8 +5,14 @@ import {
   MAX_FLOORS,
   addLevel,
   addWall,
+  FLOOR_SLAB,
   checked,
+  clone,
+  floorToFloor,
   copyWalls,
+  polygonArea,
+  stairOpenings,
+  storeyHeight,
   designQuantities,
   detectRooms,
   exportCSV,
@@ -71,8 +77,16 @@ describe("multiple floors", () => {
       [l1, l2] = d.levels!,
       groundTop = Math.max(...d.walls.map((w) => w.height));
     expect(levelElevation(d, GROUND)).toBe(0);
-    expect(levelElevation(d, l1.id)).toBe(groundTop);
-    expect(levelElevation(d, l2.id)).toBe(groundTop + 3); // empty floor
+    // Each slab rests on the walls below: wall height + slab thickness.
+    expect(levelElevation(d, l1.id)).toBeCloseTo(groundTop + FLOOR_SLAB, 12);
+    expect(levelElevation(d, l2.id)).toBeCloseTo(
+      groundTop + FLOOR_SLAB + 3 + FLOOR_SLAB, // empty floor counts as 3 m
+      12,
+    );
+    expect(floorToFloor(levelView(d, GROUND))).toBeCloseTo(
+      levelElevation(d, l1.id),
+      12,
+    );
   });
 
   it("copies walls from the floor below with new IDs", () => {
@@ -115,6 +129,30 @@ describe("multiple floors", () => {
     const dup = JSON.parse(exportProject(p));
     dup.designs[0].levels.push(dup.designs[0].levels[0]);
     expect(() => importProject(JSON.stringify(dup))).toThrow();
+  });
+
+  it("a staircase opens the floor above over its footprint", () => {
+    const d = cafe();
+    expect(stairOpenings(d)).toEqual([]);
+    expect(storeyHeight(d)).toBe(Math.max(...d.walls.map((w) => w.height)));
+    const g = clone(d);
+    g.furniture.push({
+      id: "stair-1",
+      catalogId: "stair",
+      x: 2,
+      y: 3,
+      rotation: 90,
+      height: floorToFloor(g),
+    });
+    const [hole] = stairOpenings(g);
+    expect(hole).toHaveLength(4);
+    // Rotated 90°: 4.2 m run along x, 1.1 m wide along y.
+    const xs = hole.map((p) => p.x),
+      ys = hole.map((p) => p.y);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(4.2, 9);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(1.1, 9);
+    expect(polygonArea(hole)).toBeCloseTo(4.2 * 1.1, 9);
+    expect(quantities(g).furniture - quantities(d).furniture).toBe(480000);
   });
 
   it("reports which floor is invalid and caps the floor count", () => {

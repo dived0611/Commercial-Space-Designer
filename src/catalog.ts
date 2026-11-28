@@ -186,7 +186,21 @@ export const CATALOG: CatalogItem[] = [
     color: "#b9976d",
     description: "Solid oak / softened edges",
   },
+  {
+    // Rises toward the plan's "up" arrow (local -depth). Its height is set to
+    // the floor-to-floor height when placed, and it opens the floor above.
+    id: "stair",
+    name: "Straight oak staircase",
+    category: "Stairs",
+    width: 1.1,
+    depth: 4.2,
+    height: 3,
+    price: 480000,
+    color: "#b9976d",
+    description: "17 risers / opens the floor above",
+  },
 ];
+export const STAIR_ID = "stair";
 export type CustomCatalogItem = CatalogItem & { glbDataUrl: string };
 
 export type CustomMaterial = {

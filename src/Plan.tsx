@@ -5,6 +5,7 @@ import {
   CUSTOM_CATALOG,
   CUSTOM_MATERIALS,
   MATERIALS,
+  STAIR_ID,
 } from "./catalog";
 
 /** Pale plan tint of a finish: its color mixed 60% toward the plan paper. */
@@ -36,6 +37,8 @@ import {
   openingPose,
   projectPoint,
   roomFloorMaterial,
+  floorToFloor,
+  stairOpenings,
   uid,
   wallLength,
   wallPoints,
@@ -197,6 +200,17 @@ export function ItemGlyph({
               />
             </>
           )}
+        </>
+      ) : id === STAIR_ID ? (
+        <>
+          <path
+            d="M16 62h14v-8h12v-8h12v-8h12v-8h12v-8h8v40Z"
+            fill="#c9ab80"
+            stroke="#8b785c"
+            strokeWidth="1.5"
+          />
+          <path d="M78 20V8M66 30V18M54 38V26M42 46V34" stroke="#575b4b" strokeWidth="1.5" />
+          <path d="M42 34 78 8" stroke="#575b4b" strokeWidth="2" />
         </>
       ) : id === "rug" ? (
         <path
@@ -428,7 +442,15 @@ export default function Plan(p: Props) {
     if (p.tool === "furniture") {
       const d = clone(p.design),
         q = snap(point),
-        f = { id: uid("f"), catalogId: p.placeId, x: q.x, y: q.y, rotation: 0 };
+        f = {
+          id: uid("f"),
+          catalogId: p.placeId,
+          x: q.x,
+          y: q.y,
+          rotation: 0,
+          // A staircase rises exactly to the floor above.
+          ...(p.placeId === STAIR_ID ? { height: floorToFloor(p.design) } : {}),
+        };
       d.furniture.push(f);
       if (apply(d)) {
         p.onSelect(f.id);
@@ -741,6 +763,40 @@ export default function Plan(p: Props) {
                 />
               );
             })}
+            {/* Stairs from the floor below arrive here: an open hole. */}
+            {stairOpenings(p.ghost).map((poly, i) => {
+              const pts = poly.map((q) => `${q.x},${q.y}`).join(" "),
+                cx = poly.reduce((s, q) => s + q.x, 0) / poly.length,
+                cy = poly.reduce((s, q) => s + q.y, 0) / poly.length;
+              return (
+                <g key={`stair-${i}`} data-testid="stair-opening">
+                  <polygon
+                    points={pts}
+                    fill="#f8f8f2"
+                    stroke="#8c7a5c"
+                    strokeWidth=".025"
+                    strokeDasharray=".1 .06"
+                  />
+                  <path
+                    d={`M${poly[0].x} ${poly[0].y} L${poly[2].x} ${poly[2].y} M${poly[1].x} ${poly[1].y} L${poly[3].x} ${poly[3].y}`}
+                    stroke="#b5a585"
+                    strokeWidth=".012"
+                  />
+                  <text
+                    x={cx}
+                    y={cy}
+                    textAnchor="middle"
+                    fontSize=".16"
+                    fill="#6d5a3d"
+                    paintOrder="stroke"
+                    stroke="#f8f8f2"
+                    strokeWidth=".05"
+                  >
+                    Stairs from below
+                  </text>
+                </g>
+              );
+            })}
           </g>
         )}
         {/* Above the opaque room floors so it stays visible, below walls so
@@ -925,7 +981,49 @@ export default function Plan(p: Props) {
                 strokeWidth=".025"
                 strokeDasharray={warning ? ".08 .04" : undefined}
               />
-              {["bistro", "stool", "plant", "lamp"].includes(id) ? (
+              {id === STAIR_ID ? (
+                <>
+                  <rect
+                    x={-s.width / 2}
+                    y={-s.depth / 2}
+                    width={s.width}
+                    height={s.depth}
+                    fill={c?.color ?? "#b89c75"}
+                    fillOpacity=".3"
+                    stroke={stroke}
+                    strokeWidth=".024"
+                  />
+                  {Array.from({ length: 16 }, (_, i) => {
+                    const y = s.depth / 2 - ((i + 1) * s.depth) / 17;
+                    return (
+                      <line
+                        key={i}
+                        x1={-s.width / 2}
+                        x2={s.width / 2}
+                        y1={y}
+                        y2={y}
+                        stroke="#8c7a5c"
+                        strokeWidth=".012"
+                      />
+                    );
+                  })}
+                  <path
+                    d={`M0 ${s.depth / 2 - 0.15} V${-s.depth / 2 + 0.12} m-.12 .18 l.12 -.18 .12 .18`}
+                    fill="none"
+                    stroke="#6d5a3d"
+                    strokeWidth=".03"
+                  />
+                  <text
+                    y={s.depth / 2 - 0.25}
+                    x=".08"
+                    fontSize=".2"
+                    fill="#6d5a3d"
+                    fontWeight="600"
+                  >
+                    UP
+                  </text>
+                </>
+              ) : ["bistro", "stool", "plant", "lamp"].includes(id) ? (
                 <>
                   <circle
                     r={s.width / 2}

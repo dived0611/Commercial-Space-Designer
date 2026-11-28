@@ -1080,6 +1080,7 @@ export default function App() {
                     "Displays",
                     "Partitions",
                     "Decor",
+                    "Stairs",
                     ...(customCatalog.some((c) => c.category === "Custom")
                       ? ["Custom"]
                       : []),

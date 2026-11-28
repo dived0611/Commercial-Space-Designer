@@ -1,5 +1,11 @@
 import polygonClipping from "polygon-clipping";
-import { CATALOG, CUSTOM_CATALOG, CUSTOM_MATERIALS, MATERIALS } from "./catalog";
+import {
+  CATALOG,
+  CUSTOM_CATALOG,
+  CUSTOM_MATERIALS,
+  MATERIALS,
+  STAIR_ID,
+} from "./catalog";
 
 const allCatalog = () => [...CATALOG, ...CUSTOM_CATALOG];
 
@@ -132,13 +138,13 @@ export function withLevel(base: Design, id: string, view: Design): Design {
     ),
   };
 }
-/** Height of a floor's top surface: stacked on the tallest walls below. */
+/** Height of a floor's top surface: its slab rests on the tallest walls of
+ * the floor below. */
 export function levelElevation(d: Design, id: string) {
   let z = 0;
   for (const lid of levelIds(d)) {
     if (lid === id) return z;
-    const walls = levelView(d, lid).walls;
-    z += walls.length ? Math.max(...walls.map((w) => w.height)) : 3;
+    z += floorToFloor(levelView(d, lid));
   }
   return z;
 }
@@ -163,6 +169,18 @@ export function addLevel(d: Design, name?: string): Design {
     ],
   };
 }
+/** Footprints of the staircases on a floor: the openings they cut in the
+ * floor above. */
+export const stairOpenings = (d: Design) =>
+  d.furniture.filter((f) => f.catalogId === STAIR_ID).map((f) => footprint(f));
+/** Thickness of a floor slab (its top is the floor level). */
+export const FLOOR_SLAB = 0.13;
+/** Tallest wall on a floor (3 m when it has none). */
+export const storeyHeight = (d: Design) =>
+  d.walls.length ? Math.max(...d.walls.map((w) => w.height)) : 3;
+/** Floor level to the next floor level: the next slab rests ON the walls
+ * below, so its faces never coincide with their tops (no z-fighting). */
+export const floorToFloor = (d: Design) => storeyHeight(d) + FLOOR_SLAB;
 /** Copy walls (not openings or furniture) from one floor view into another. */
 export function copyWalls(from: Design, into: Design): Design {
   const d = clone(into),

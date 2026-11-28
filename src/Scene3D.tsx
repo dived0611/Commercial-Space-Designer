@@ -4,12 +4,15 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { CATALOG, MATERIALS } from "./catalog";
+import polygonClipping from "polygon-clipping";
+import { CATALOG, MATERIALS, STAIR_ID } from "./catalog";
 import {
   canOccupy,
   canWalk,
   detectRooms,
   roomFloorMaterial,
+  FLOOR_SLAB,
+  stairOpenings,
   furnitureSize,
   openingPose,
   pointInside,
@@ -19,6 +22,7 @@ import {
   distance,
   type Design,
   type SavedView,
+  type Vec2,
 } from "./model";
 
 export interface SceneAPI {
@@ -492,6 +496,22 @@ export default function Scene3D(props: Props) {
         for (let x = -w / 2; x <= w / 2; x += 0.115)
           box(g, 0.045, h, 0.09, x, h / 2, 0, oak);
         box(g, w + 0.1, 0.06, 0.36, 0, 0.03, 0, dark);
+      } else if (id === STAIR_ID) {
+        // Solid straight flight rising toward local -z (the plan's UP arrow),
+        // with a slim handrail on the +x side. Scaling the instance to the
+        // floor-to-floor height keeps the riser count and stretches risers.
+        const risers = 17,
+          rise = h / risers,
+          run = d / risers;
+        for (let i = 0; i < risers; i++) {
+          const top = (i + 1) * rise,
+            z = d / 2 - (i + 0.5) * run;
+          box(g, w, top, run, 0, top / 2, z, m);
+          box(g, w, 0.02, run, 0, top + 0.01, z, oak);
+          if (i % 3 === 0 || i === risers - 1)
+            box(g, 0.03, 0.9, 0.03, w / 2 - 0.04, top + 0.45, z, dark);
+          box(g, 0.04, 0.04, run, w / 2 - 0.04, top + 0.9, z, dark);
+        }
       } else if (id === "plant") pot(g, 0, 0, 0, 1.4);
       else if (id === "rug") box(g, w, h, d, 0, 0.01, 0, m, 0.005);
       else if (id === "lamp") {
@@ -630,31 +650,61 @@ export default function Scene3D(props: Props) {
       renderer.toneMappingExposure = d.lighting.exposure;
       hemi.intensity = 0.9 + d.lighting.daylight * 1.1;
       sun.intensity = d.lighting.daylight * 3.1;
-      buildLevel(d, content, isWalk);
-      for (const b of current.current.below ?? []) {
+      // Each floor's slab is opened over the stairs of the floor below it.
+      const below = current.current.below ?? [];
+      const openingsFrom = (x?: Design) => (x ? stairOpenings(x) : []);
+      buildLevel(d, content, isWalk, openingsFrom(below.at(-1)?.design));
+      below.forEach((b, i) => {
         const g = new THREE.Group();
         g.position.y = b.elevation;
-        buildLevel(b.design, g, isWalk);
+        buildLevel(b.design, g, isWalk, openingsFrom(below[i - 1]?.design));
         context.add(g);
-      }
+      });
       renderer.shadowMap.needsUpdate = true;
       select();
       editMs = performance.now() - start;
     }
     /** Build one floor's meshes into `content` at local height 0. */
-    function buildLevel(d: Design, content: THREE.Group, isWalk: boolean) {
+    function buildLevel(
+      d: Design,
+      content: THREE.Group,
+      isWalk: boolean,
+      openings: Vec2[][] = [],
+    ) {
       for (const r of detectRooms(d)) {
-        const shape = new THREE.Shape(
-          r.points.map((p) => new THREE.Vector2(p.x, -p.y)),
-        );
+        // Cut stair openings from the floor below out of this floor's slab.
+        const ring = (pts: Vec2[]): [number, number][] =>
+            pts.map((p) => [p.x, p.y]),
+          pieces = openings.length
+            ? polygonClipping.difference(
+                [ring(r.points)],
+                ...openings.map((o) => [ring(o)]),
+              )
+            : [[ring(r.points)]];
+        const shapes = pieces.map((poly) => {
+          // polygon-clipping returns closed rings; Three.js wants them open.
+          const toV = (q: [number, number][]) => {
+            const [first, last] = [q[0], q.at(-1)!],
+              open =
+                q.length > 3 && first[0] === last[0] && first[1] === last[1]
+                  ? q.slice(0, -1)
+                  : q;
+            return open.map(([x, y]) => new THREE.Vector2(x, -y));
+          };
+          const shape = new THREE.Shape(toV(poly[0] as [number, number][]));
+          for (const hole of poly.slice(1))
+            shape.holes.push(new THREE.Path(toV(hole as [number, number][])));
+          return shape;
+        });
+        if (!shapes.length) continue;
         const geo = temporary(
-          new THREE.ExtrudeGeometry(shape, {
-            depth: 0.13,
+          new THREE.ExtrudeGeometry(shapes, {
+            depth: FLOOR_SLAB,
             bevelEnabled: false,
           }),
         );
         geo.rotateX(-Math.PI / 2);
-        geo.translate(0, -0.13, 0);
+        geo.translate(0, -FLOOR_SLAB, 0);
         const mesh = new THREE.Mesh(geo, surface(roomFloorMaterial(d, r.id)));
         mesh.receiveShadow = true;
         mesh.userData.entityId = r.id;
@@ -718,6 +768,20 @@ export default function Scene3D(props: Props) {
         g.rotation.y = -p.rotation;
         g.userData.entityId = o.id;
         if (o.type === "door") {
+          // Threshold across the full wall thickness. Room slabs stop at the
+          // wall centreline, so without it the slab edge and the ground show
+          // through under the door. Its top sits 12 mm above the floor (never
+          // coplanar with it) and it reaches down to the slab's underside.
+          box(
+            g,
+            o.width - 0.002,
+            FLOOR_SLAB + 0.012,
+            w.thickness + 0.02,
+            o.width / 2,
+            (0.012 - FLOOR_SLAB) / 2,
+            0,
+            stone,
+          );
           const leaf = new THREE.Group();
           leaf.rotation.y = (-o.angle * Math.PI) / 180;
           box(
