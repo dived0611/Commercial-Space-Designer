@@ -328,7 +328,8 @@ export default function App() {
     selectedFurniture = design.furniture.find((f) => f.id === selected[0]),
     selectedOpening = design.openings.find((o) => o.id === selected[0]),
     selectedLight = design.lights.find((l) => l.id === selected[0]),
-    selectedRoom = rooms.find((r) => r.id === selected[0]);
+    selectedRoom = rooms.find((r) => r.id === selected[0]),
+    selectedWalls = design.walls.filter((w) => selected.includes(w.id));
   function notify(s: string) {
     setNotice(s);
   }
@@ -582,11 +583,30 @@ export default function App() {
       } else if (which === "floor") {
         d.floorMaterial = id;
         d.rates.floor = m.price;
-      } else {
-        d.wallMaterial = id;
-        d.walls.forEach((w) => (w.material = id));
-        d.rates.wall = m.price;
+      } else if (selectedWalls.length) {
+        // Only the selected walls change; the default stays as it is.
+        for (const w of d.walls)
+          if (selected.includes(w.id)) w.material = id;
       }
+    });
+  }
+  /** New default wall finish: walls still on the old default follow it (on
+   * every floor); walls with their own finish keep it. */
+  function defaultWallFinish(id: string) {
+    const m = findMaterial(id)!;
+    updateBase((d) => {
+      const old = d.wallMaterial,
+        follow = (walls: Design["walls"]) =>
+          walls.map((w) => (w.material === old ? { ...w, material: id } : w));
+      return {
+        ...d,
+        wallMaterial: id,
+        rates: { ...d.rates, wall: m.price },
+        walls: follow(d.walls),
+        ...(d.levels
+          ? { levels: d.levels.map((l) => ({ ...l, walls: follow(l.walls) })) }
+          : {}),
+      };
     });
   }
   useEffect(() => {
@@ -746,9 +766,14 @@ export default function App() {
   const finishPicker = (which: "floor" | "wall", compact = false) => {
     const roomFloor = which === "floor" && selectedRoom,
       ownFloor = roomFloor && design.roomFloors?.[selectedRoom.id],
+      wallPick = which === "wall" && selectedWalls.length > 0,
+      ownWall =
+        wallPick && selectedWalls.some((w) => w.material !== design.wallMaterial),
       activeMat =
         which === "wall"
-          ? design.wallMaterial
+          ? wallPick
+            ? selectedWalls[0].material
+            : design.wallMaterial
           : roomFloor
             ? roomFloorMaterial(design, selectedRoom.id)
             : design.floorMaterial;
@@ -759,15 +784,36 @@ export default function App() {
           <span>
             {roomFloor
               ? `Floor of ${selectedRoom.name}`
-              : which === "floor"
-                ? "Floor finish"
-                : "Wall finish"}
+              : wallPick
+                ? selectedWalls.length === 1
+                  ? "Finish of this wall"
+                  : `Finish of ${selectedWalls.length} walls`
+                : which === "floor"
+                  ? "Floor finish"
+                  : "Wall finish"}
           </span>
           <small>
-            {findMaterial(activeMat)?.name}
-            {roomFloor && !ownFloor && " (default)"}
+            {wallPick &&
+            new Set(selectedWalls.map((w) => w.material)).size > 1
+              ? "Mixed"
+              : findMaterial(activeMat)?.name}
+            {((roomFloor && !ownFloor) || (wallPick && !ownWall)) &&
+              " (default)"}
           </small>
         </div>
+        {wallPick && ownWall && (
+          <button
+            className="text-link room-floor-reset"
+            onClick={() =>
+              edit((d) => {
+                for (const w of d.walls)
+                  if (selected.includes(w.id)) w.material = d.wallMaterial;
+              })
+            }
+          >
+            Use the default wall finish
+          </button>
+        )}
         {roomFloor && ownFloor && (
           <button
             className="text-link room-floor-reset"
@@ -799,7 +845,11 @@ export default function App() {
                       }
                     : { backgroundColor: m.color }
                 }
-                onClick={() => finish(which, m.id)}
+                onClick={() =>
+                  which === "wall" && !wallPick
+                    ? defaultWallFinish(m.id)
+                    : finish(which, m.id)
+                }
               >
                 {activeMat === m.id && <Check size={13} />}
               </button>
@@ -1843,26 +1893,11 @@ export default function App() {
                     />
                   </div>
                 ))}
-                <label className="select-field">
-                  Wall material
-                  <select
-                    value={selectedWall.material}
-                    onChange={(e) =>
-                      edit(
-                        (d) =>
-                          (d.walls.find(
-                            (w) => w.id === selectedWall.id,
-                          )!.material = e.target.value),
-                      )
-                    }
-                  >
-                    {[...MATERIALS, ...customMaterials].map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {finishPicker("wall")}
+                <p className="microcopy">
+                  Only the selected wall changes. Shift-click more walls to
+                  colour them together.
+                </p>
                 <div className="info-box">
                   <Link2 size={15} />
                   <span>
