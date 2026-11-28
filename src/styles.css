@@ -3483,3 +3483,11 @@ th:last-child {
   opacity: 0.4;
   cursor: default;
 }
+.door-styles.sun-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 12px;
+}
+.door-styles.sun-modes button {
+  white-space: nowrap;
+}

@@ -31,6 +31,7 @@ npm run verify:browser   # end-to-end Playwright run against a running app (FORM
 - `src/underlay.ts`: plan image underlay (type, calibration math, downscale, storage).
 - `src/library.ts`: the project library (every project on this device): open/save/add/duplicate/delete, legacy `forma-project` migration. App autosaves through `saveProject`.
 - `src/align.ts`: align/distribute selected furniture and lamps (rotated footprints); App's multi-selection panel calls it.
+- `src/sun.ts`: `sunAt(hour)` gives sun direction, colours and sky for `lighting.sunHour`; Scene3D applies it in `rebuild()`.
 - `src/seats.ts`: seats per catalog item (`seatsOf`), per room and per design; plan labels, the space panel and the client sheet read it.
 - `src/stairs.ts`: every stair type as one local description (`stairSteps`, `stairHeightAt`, `stairOutline`, `stairPath`); 3D, plan symbol, floor opening and walking all read it. Add a stair type there, not in the renderers.
 

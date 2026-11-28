@@ -94,7 +94,13 @@ export type Design = {
   /** Floors above the ground floor, bottom to top. The top-level geometry
    * fields above are the ground floor. Optional so older files still load. */
   levels?: Level[];
-  lighting: { daylight: number; interior: number; exposure: number };
+  lighting: {
+    daylight: number;
+    interior: number;
+    exposure: number;
+    /** Time of day for the sun, 5-21 h; absent = the fixed studio sun. */
+    sunHour?: number;
+  };
   rates: { floor: number; wall: number; door: number; window: number };
   savedViews: SavedView[];
 };
@@ -1009,7 +1015,11 @@ export function validateDesign(d: Design): string[] {
     d.lighting.interior < 0 ||
     d.lighting.interior > 3 ||
     d.lighting.exposure < 0.1 ||
-    d.lighting.exposure > 3
+    d.lighting.exposure > 3 ||
+    (d.lighting.sunHour !== undefined &&
+      (!finite(d.lighting.sunHour) ||
+        d.lighting.sunHour < 5 ||
+        d.lighting.sunHour > 21))
   )
     errors.push("Lighting values are outside their supported range.");
   for (const v of d.savedViews)

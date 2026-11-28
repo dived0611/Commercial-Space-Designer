@@ -73,6 +73,7 @@ import { createExample, createStressDesign } from "./examples";
 import { clientSheetHTML } from "./sheet";
 import { designSeats, floorSeats } from "./seats";
 import { alignable, alignItems, distributeItems } from "./align";
+import { clock, SUN_MAX, SUN_MIN } from "./sun";
 import {
   addProject,
   deleteProject,
@@ -210,6 +211,7 @@ function Range({
   max = 3,
   step = 0.05,
   unit = "",
+  format,
 }: {
   label: string;
   value: number;
@@ -219,6 +221,7 @@ function Range({
   max?: number;
   step?: number;
   unit?: string;
+  format?: (v: number) => string;
 }) {
   const val = useRef(value);
   return (
@@ -226,7 +229,9 @@ function Range({
       <span>
         {label}
         <b>
-          {unit === "%"
+          {format
+            ? format(value)
+            : unit === "%"
             ? Math.round(value * 100) + "%"
             : Number(value.toFixed(2)) + unit}
         </b>
@@ -894,6 +899,35 @@ export default function App() {
       <div className="section-label">
         ATMOSPHERE <Sun size={14} />
       </div>
+      <div className="door-styles sun-modes" role="group" aria-label="Sunlight">
+        <button
+          className={design.lighting.sunHour === undefined ? "active" : ""}
+          onClick={() => edit((d) => delete d.lighting.sunHour)}
+        >
+          Studio light
+        </button>
+        <button
+          className={design.lighting.sunHour !== undefined ? "active" : ""}
+          onClick={() =>
+            design.lighting.sunHour === undefined &&
+            edit((d) => (d.lighting.sunHour = 10))
+          }
+        >
+          Time of day
+        </button>
+      </div>
+      {design.lighting.sunHour !== undefined && (
+        <Range
+          label="Time of day"
+          min={SUN_MIN}
+          max={SUN_MAX}
+          step={0.25}
+          value={design.lighting.sunHour}
+          format={clock}
+          onPreview={(v) => edit((d) => (d.lighting.sunHour = v), false)}
+          onChange={(v) => edit((d) => (d.lighting.sunHour = v))}
+        />
+      )}
       <Range
         label="Daylight"
         value={design.lighting.daylight}

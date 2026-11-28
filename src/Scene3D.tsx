@@ -6,6 +6,7 @@ import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import polygonClipping from "polygon-clipping";
+import { sunAt } from "./sun";
 import { BED_BATH_IDS, CATALOG, GARDEN_IDS, KITCHEN_IDS, LIVING_IDS, MATERIALS, OFFICE_IDS, PEOPLE_IDS, WALL_DECOR_IDS } from "./catalog";
 import { isStair, stairKind, stairSteps } from "./stairs";
 import {
@@ -1231,6 +1232,19 @@ export default function Scene3D(props: Props) {
       renderer.toneMappingExposure = d.lighting.exposure;
       hemi.intensity = 0.9 + d.lighting.daylight * 1.1;
       sun.intensity = d.lighting.daylight * 3.1;
+      // Time of day: sun direction, colour and sky; absent = studio sun.
+      const hour = d.lighting.sunHour,
+        sky = hour === undefined ? null : sunAt(hour);
+      if (sky) {
+        sun.position.set(sky.dir[0] * 20, sky.dir[1] * 20, sky.dir[2] * 20);
+        sun.intensity *= Math.min(1, Math.max(0, (sky.elevation + 1) / 9));
+        hemi.intensity *= 0.15 + 0.85 * sky.day;
+      } else sun.position.set(-3, 13, 4);
+      sun.color.set(sky?.sunColor ?? "#fff0d5");
+      hemi.color.set(sky?.skyColor ?? "#fff6e4");
+      hemi.groundColor.set(sky?.groundColor ?? "#9a9b87");
+      (scene.background as THREE.Color).set(sky?.background ?? "#e8e8df");
+      scene.fog!.color.set(sky?.background ?? "#e8e8df");
       // Each floor's slab is opened over the stairs of the floor below it.
       const below = current.current.below ?? [];
       shadowedLamps = 0; // the edited floor's lamps get shadows first
