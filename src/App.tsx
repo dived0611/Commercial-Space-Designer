@@ -65,6 +65,7 @@ import { ROOM_TYPES, roomType, type RoomType } from "./roomTypes";
 import {
   DOOR_STYLES,
   GROUND,
+  LIGHT_KINDS,
   WINDOW_STYLES,
   addLevel,
   checked,
@@ -88,7 +89,10 @@ import {
   levelIds,
   levelName,
   levelView,
+  lightKind,
+  nearestWallFace,
   roomFloorMaterial,
+  storeyHeight,
   slideOpen,
   windowStyle,
   withLevel,
@@ -99,8 +103,14 @@ import {
   wallPoints,
   type Design,
   type History,
+  type LightKind,
   type Project,
 } from "./model";
+const LIGHT_LABELS: Record<LightKind, string> = {
+  pendant: "Pendant",
+  ceiling: "Ceiling light",
+  wall: "Wall lamp",
+};
 import {
   createUnderlay,
   loadUnderlay,
@@ -229,7 +239,8 @@ export default function App() {
       future: [],
     })),
     [preview, setPreview] = useState<Design | null>(null),
-    [levelId, setLevelId] = useState(GROUND);
+    [levelId, setLevelId] = useState(GROUND),
+    [lightKindToPlace, setLightKindToPlace] = useState<LightKind>("pendant");
   // `base` is the whole alternative (all floors). `design` is the floor being
   // edited, as a plain single-floor Design; `fullDesign` includes a preview.
   const project = history.present,
@@ -1327,15 +1338,22 @@ export default function App() {
                 <span className="eyebrow">LIGHT SHAPES EVERYTHING</span>
                 <h2>Find your atmosphere.</h2>
                 {sceneSettings}
-                <button
-                  className="outline-button full"
-                  onClick={() => {
-                    setTool("light");
-                    if (view === "3d") setView("split");
-                  }}
-                >
-                  <Plus size={15} /> Place pendant light
-                </button>
+                <div className="door-styles light-kinds" role="group" aria-label="Lamp type">
+                  {LIGHT_KINDS.map((k) => (
+                    <button
+                      key={k}
+                      data-testid={`place-${k}`}
+                      className={tool === "light" && lightKindToPlace === k ? "active" : ""}
+                      onClick={() => {
+                        setLightKindToPlace(k);
+                        setTool("light");
+                        if (view === "3d") setView("split");
+                      }}
+                    >
+                      <Plus size={12} /> {LIGHT_LABELS[k]}
+                    </button>
+                  ))}
+                </div>
                 <div className="lighting-note">
                   <Sun size={38} strokeWidth={1} />
                   <h3>Good light. Great spaces.</h3>
@@ -1491,6 +1509,7 @@ export default function App() {
                     </button>
                   )}
                 <Plan
+                  lightKind={lightKindToPlace}
                   ghost={floorBelow}
                   underlay={underlay}
                   onUnderlayChange={setUnderlay}
@@ -1512,7 +1531,9 @@ export default function App() {
                       : tool === "furniture"
                         ? `Click to place ${CATALOG.find((c) => c.id === placeId)?.name}`
                         : tool === "light"
-                          ? "Click to place a warm pendant light."
+                          ? lightKindToPlace === "wall"
+                            ? "Click near a wall to hang a wall lamp."
+                            : `Click to place a ${LIGHT_LABELS[lightKindToPlace].toLowerCase()}.`
                           : tool === "measure"
                             ? "Press and drag to measure. Snaps to corners, the 100 mm grid and 45° angles."
                           : tool === "calibrate"
@@ -2250,8 +2271,37 @@ export default function App() {
               </>
             ) : selectedLight ? (
               <>
-                <span className="eyebrow">LIGHT / PENDANT</span>
+                <span className="eyebrow">LIGHT / {LIGHT_LABELS[lightKind(selectedLight)].toUpperCase()}</span>
                 <h2>A warmer welcome.</h2>
+                <div className="door-styles light-kinds" role="group" aria-label="Lamp type">
+                  {LIGHT_KINDS.map((k) => (
+                    <button
+                      key={k}
+                      className={lightKind(selectedLight) === k ? "active" : ""}
+                      onClick={() => {
+                        const face = k === "wall" ? nearestWallFace(design, selectedLight, 1.5) : null;
+                        if (k === "wall" && !face) {
+                          notify("Move the lamp near a wall to make it a wall lamp.");
+                          return;
+                        }
+                        edit((d) => {
+                          const l = d.lights.find((l) => l.id === selectedLight.id)!;
+                          if (k === "pendant") delete l.kind;
+                          else l.kind = k;
+                          if (face) {
+                            l.x = face.x + face.nx * 0.07;
+                            l.y = face.y + face.ny * 0.07;
+                            l.height = 1.8;
+                          } else if (k === "ceiling")
+                            l.height = Math.round((storeyHeight(d) - 0.05) * 100) / 100;
+                          else if (k === "pendant") l.height = 2.6;
+                        });
+                      }}
+                    >
+                      {LIGHT_LABELS[k]}
+                    </button>
+                  ))}
+                </div>
                 <div className="field-pair">
                   <NumberField
                     label="Light X"

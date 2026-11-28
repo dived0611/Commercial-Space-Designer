@@ -40,6 +40,9 @@ import {
   openingPose,
   doorLeaves,
   doorStyle,
+  lightKind,
+  nearestWallFace,
+  storeyHeight,
   windowStyle,
   polygonCentroid,
   projectPoint,
@@ -55,6 +58,8 @@ import {
   wallPoints,
   wallProject,
   type Design,
+  type Light,
+  type LightKind,
   type Opening,
   type Vec2,
   type Warning,
@@ -74,6 +79,8 @@ export type Tool =
   | "underlay"
   | "measure";
 type Props = {
+  /** Fitting placed by the light tool. */
+  lightKind?: LightKind;
   /** The floor below, drawn faded for alignment; its corners are snap targets. */
   ghost?: Design;
   underlay: Underlay | null;
@@ -1175,16 +1182,25 @@ export default function Plan(p: Props) {
       return;
     }
     if (p.tool === "light") {
-      const d = clone(p.design),
+      const kind = p.lightKind ?? "pendant",
+        d = clone(p.design),
         q = snap(point),
-        l = {
-          id: uid("light"),
-          x: q.x,
-          y: q.y,
-          height: 2.6,
-          intensity: 40,
-          color: "#ffe4b8",
-        };
+        face = kind === "wall" ? nearestWallFace(p.design, point) : null;
+      if (kind === "wall" && !face) {
+        p.onError("Click near a wall to hang a wall lamp.");
+        return;
+      }
+      const l: Light = {
+        id: uid("light"),
+        // A wall lamp sits 7 cm out from the wall face.
+        x: face ? face.x + face.nx * 0.07 : q.x,
+        y: face ? face.y + face.ny * 0.07 : q.y,
+        height:
+          kind === "wall" ? 1.8 : kind === "ceiling" ? Math.round((storeyHeight(p.design) - 0.05) * 100) / 100 : 2.6,
+        intensity: kind === "wall" ? 10 : 40,
+        color: "#ffe4b8",
+        ...(kind === "pendant" ? {} : { kind }),
+      };
       d.lights.push(l);
       if (apply(d)) {
         p.onSelect(l.id);
@@ -1856,25 +1872,37 @@ export default function Plan(p: Props) {
             </g>
           );
         })}
-        {p.design.lights.map((l) => (
-          <g
-            key={l.id}
-            data-entity={l.id}
-            transform={`translate(${l.x} ${l.y})`}
-          >
-            <circle
-              r=".11"
-              fill="#f5e6b9"
-              stroke={p.selectedIds.includes(l.id) ? "#d88b50" : "#bfac75"}
-              strokeWidth=".02"
-            />
-            <path
-              d="M-.07-.07 .07 .07M-.07 .07 .07-.07"
-              stroke="#bfac75"
-              strokeWidth=".012"
-            />
-          </g>
-        ))}
+        {p.design.lights.map((l) => {
+          const kind = lightKind(l),
+            ring = p.selectedIds.includes(l.id) ? "#d88b50" : "#bfac75",
+            face = kind === "wall" ? nearestWallFace(p.design, l) : null,
+            facing = face ? (Math.atan2(face.ny, face.nx) * 180) / Math.PI : 0;
+          return (
+            <g
+              key={l.id}
+              data-entity={l.id}
+              data-testid={`light-${kind}`}
+              transform={`translate(${l.x} ${l.y}) rotate(${facing})`}
+            >
+              {kind === "wall" ? (
+                <>
+                  {/* Plate on the wall and a half-round shade facing the room. */}
+                  <rect x="-.07" y="-.1" width=".03" height=".2" fill={ring} />
+                  <path d="M-.04 -.1 A.1 .1 0 0 1 -.04 .1 Z" fill="#f5e6b9" stroke={ring} strokeWidth=".02" />
+                </>
+              ) : (
+                <>
+                  <circle r={kind === "ceiling" ? 0.16 : 0.11} fill="#f5e6b9" stroke={ring} strokeWidth=".02" />
+                  {kind === "ceiling" ? (
+                    <circle r=".08" fill="none" stroke="#bfac75" strokeWidth=".014" />
+                  ) : (
+                    <path d="M-.07-.07 .07 .07M-.07 .07 .07-.07" stroke="#bfac75" strokeWidth=".012" />
+                  )}
+                </>
+              )}
+            </g>
+          );
+        })}
         {rooms.map((r) => {
           const { x, y } = polygonCentroid(r.points);
           return (

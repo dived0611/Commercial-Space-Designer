@@ -58,7 +58,12 @@ export type Light = Vec2 & {
   height: number;
   intensity: number;
   color: string;
+  /** Fitting; absent = "pendant" (older files). */
+  kind?: LightKind;
 };
+export type LightKind = "pendant" | "ceiling" | "wall";
+export const LIGHT_KINDS: LightKind[] = ["pendant", "ceiling", "wall"];
+export const lightKind = (l: Light): LightKind => l.kind ?? "pendant";
 export type SavedView = {
   id: string;
   name: string;
@@ -377,6 +382,21 @@ export function wallPath(d: Design, w: Wall) {
   return arc
     ? `M${a.x} ${a.y} A${arc.r} ${arc.r} 0 0 ${arc.dir > 0 ? 1 : 0} ${b.x} ${b.y}`
     : `M${a.x} ${a.y} L${b.x} ${b.y}`;
+}
+/** Nearest wall face to a point (within `reach`), with the unit normal
+ * pointing from the wall toward the point: where a wall lamp hangs. */
+export function nearestWallFace(d: Design, p: Vec2, reach = 0.8) {
+  let best: { wall: Wall; x: number; y: number; nx: number; ny: number; dist: number } | null = null;
+  for (const w of d.walls) {
+    const q = wallProject(d, w, p);
+    if (q.dist > reach || (best && q.dist >= best.dist)) continue;
+    const t = wallPointAt(d, w, q.t);
+    let nx = -t.uy,
+      ny = t.ux;
+    if ((p.x - q.x) * nx + (p.y - q.y) * ny < 0) [nx, ny] = [-nx, -ny];
+    best = { wall: w, x: q.x + nx * (w.thickness / 2), y: q.y + ny * (w.thickness / 2), nx, ny, dist: q.dist };
+  }
+  return best;
 }
 export const polygonArea = (p: Vec2[]) =>
   p.reduce((a, v, i) => {
@@ -936,6 +956,7 @@ export function validateDesign(d: Design): string[] {
       l.height > 6 ||
       l.intensity < 0 ||
       l.intensity > 200 ||
+      (l.kind !== undefined && !LIGHT_KINDS.includes(l.kind)) ||
       !/^#[0-9a-f]{6}$/i.test(l.color)
     )
       errors.push(

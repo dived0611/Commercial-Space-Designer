@@ -14,6 +14,8 @@ import {
   roomFloorMaterial,
   FLOOR_SLAB,
   doorStyle,
+  lightKind,
+  nearestWallFace,
   slideOpen,
   windowStyle,
   stairAt,
@@ -1279,46 +1281,45 @@ export default function Scene3D(props: Props) {
         }
       }
       for (const l of d.lights) {
-        const g = new THREE.Group();
+        const g = new THREE.Group(),
+          kind = lightKind(l);
         g.position.set(l.x, l.height, l.y);
-        const shade = cyl(
-          g,
-          0.09,
-          0.24,
-          0.16,
-          0,
-          0,
-          0,
-          mat("#bca478", 0.4, 0.4),
-        );
-        shade.userData.entityId = l.id;
         const glow = new THREE.MeshStandardMaterial({
           color: l.color,
           emissive: l.color,
           emissiveIntensity: d.lighting.interior,
         });
-        cyl(
-          g,
-          0.205,
-          0.205,
-          0.015,
-          0,
-          -0.075,
-          0,
-          glow,
-        ).userData.temporaryMaterial = true;
-        const cord = Math.max(
-          0.05,
-          Math.max(3, ...d.walls.map((w) => w.height)) - l.height,
-        );
-        box(g, 0.009, cord, 0.009, 0, cord / 2, 0, dark);
         const light = new THREE.PointLight(
           l.color,
           l.intensity * d.lighting.interior,
           9,
           2,
         );
-        light.position.y = -0.14;
+        if (kind === "ceiling") {
+          // Flush disc on the ceiling with a glowing diffuser underneath.
+          cyl(g, 0.2, 0.22, 0.05, 0, 0.025, 0, mat("#f1efe8", 0.5));
+          cyl(g, 0.19, 0.19, 0.012, 0, -0.006, 0, glow).userData.temporaryMaterial = true;
+          light.position.y = -0.12;
+        } else if (kind === "wall") {
+          // Sconce: back plate on the wall, short arm, shade facing the room.
+          const face = nearestWallFace(d, l);
+          if (face) g.rotation.y = Math.atan2(face.nx, face.ny);
+          box(g, 0.1, 0.18, 0.02, 0, 0, -0.06, brass);
+          box(g, 0.016, 0.016, 0.07, 0, 0, -0.025, brass);
+          cyl(g, 0.06, 0.09, 0.14, 0, 0.02, 0.03, mat("#f1e6cc", 0.9));
+          cyl(g, 0.085, 0.085, 0.006, 0, -0.05, 0.03, glow).userData.temporaryMaterial = true;
+          light.position.set(0, -0.02, 0.16);
+        } else {
+          const shade = cyl(g, 0.09, 0.24, 0.16, 0, 0, 0, mat("#bca478", 0.4, 0.4));
+          shade.userData.entityId = l.id;
+          cyl(g, 0.205, 0.205, 0.015, 0, -0.075, 0, glow).userData.temporaryMaterial = true;
+          const cord = Math.max(0.05, Math.max(3, ...d.walls.map((w) => w.height)) - l.height);
+          box(g, 0.009, cord, 0.009, 0, cord / 2, 0, dark);
+          light.position.y = -0.14;
+        }
+        // A fitting must not shadow its own light (the shade would throw
+        // hard wedges onto the wall); fittings are small, so they cast none.
+        g.traverse((o) => (o.castShadow = false));
         // Shadows stop a lamp's light at walls and floor slabs (it would
         // otherwise light the floors above and below). Shadow maps update only
         // on rebuild (autoUpdate is off), so the cost is per edit, not per
