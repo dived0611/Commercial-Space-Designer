@@ -11,6 +11,7 @@ import {
   WALL_DECOR_IDS,
   GARDEN_IDS,
   OFFICE_IDS,
+  isPerson,
 } from "./catalog";
 import { isStair, stairKind, stairPath, stairSteps, type StairKind } from "./stairs";
 
@@ -60,6 +61,7 @@ import {
   wallPointAt,
   wallPoints,
   wallProject,
+  dimensionLabel,
   type Design,
   type Light,
   type LightKind,
@@ -80,7 +82,8 @@ export type Tool =
   | "pan"
   | "calibrate"
   | "underlay"
-  | "measure";
+  | "measure"
+  | "dimension";
 type Props = {
   /** Fitting placed by the light tool. */
   lightKind?: LightKind;
@@ -353,6 +356,89 @@ function KitchenSymbol({
   );
 }
 /** Plan symbol of an office item (the user sits on the +y side). */
+/** A saved dimension line: end ticks and its length, readable along the line. */
+function DimensionLine({ id, a, b, selected, size }: { id: string; a: Vec2; b: Vec2; selected: boolean; size: number }) {
+  const l = distance(a, b),
+    tick = size * 0.45,
+    nx = ((b.y - a.y) / l) * tick,
+    ny = (-(b.x - a.x) / l) * tick,
+    deg = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI,
+    up = deg >= 90 || deg < -90 ? deg + 180 : deg,
+    mx = (a.x + b.x) / 2 + nx * 1.9,
+    my = (a.y + b.y) / 2 + ny * 1.9,
+    color = selected ? "#d68a53" : "#b5562f",
+    sw = size * 0.07;
+  return (
+    <g data-entity={id || undefined} data-testid={id ? "dimension-line" : undefined} className="plan-dimension">
+      {/* wide invisible line: easy to click */}
+      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={size * 0.9} />
+      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth={sw} />
+      {[a, b].map((q, i) => (
+        <g key={i}>
+          <line x1={q.x - nx} y1={q.y - ny} x2={q.x + nx} y2={q.y + ny} stroke={color} strokeWidth={sw} />
+          {/* architectural slash */}
+          <line x1={q.x - nx * 0.5 - ny * 0.5} y1={q.y - ny * 0.5 + nx * 0.5} x2={q.x + nx * 0.5 + ny * 0.5} y2={q.y + ny * 0.5 - nx * 0.5} stroke={color} strokeWidth={sw * 1.6} />
+        </g>
+      ))}
+      <text
+        data-testid={id ? "dimension-label" : undefined}
+        x={mx}
+        y={my}
+        transform={`rotate(${up} ${mx} ${my})`}
+        textAnchor="middle"
+        dominantBaseline="middle"
+        fontSize={size * 0.75}
+        fontWeight="600"
+        fill={color}
+        paintOrder="stroke"
+        stroke="#f8f8f2"
+        strokeWidth={size * 0.22}
+      >
+        {dimensionLabel(l)}
+      </text>
+    </g>
+  );
+}
+/** People from above: shoulders and head (legs when seated, feet when walking). */
+function PersonSymbol({ id, w, d, color, stroke }: { id: string; w: number; d: number; color: string; stroke: string }) {
+  const seated = id === "personSeated",
+    hy = seated ? -d * 0.22 : 0,
+    r = Math.min(w, 0.5) * 0.24;
+  return (
+    <>
+      {seated && (
+        <path d={`M${-w * 0.2} ${hy} V${d * 0.42} M${w * 0.2} ${hy} V${d * 0.42}`} stroke={color} strokeWidth={w * 0.18} strokeLinecap="round" opacity=".7" />
+      )}
+      {id === "personWalking" && (
+        <path d={`M${-w * 0.2} ${-d * 0.32} v.1 M${w * 0.2} ${d * 0.2} v.1`} stroke="#4c5149" strokeWidth=".09" strokeLinecap="round" />
+      )}
+      <ellipse cy={hy} rx={w / 2} ry={Math.min(d, 0.3) * 0.42} fill={color} fillOpacity=".75" stroke={stroke} strokeWidth=".02" />
+      <circle cy={hy} r={r} fill="#d8c2a8" stroke={stroke} strokeWidth=".02" />
+      <path d={`M${-r * 0.5} ${hy + r * 1.3} L0 ${hy + r * 1.9} L${r * 0.5} ${hy + r * 1.3}`} fill="none" stroke={stroke} strokeWidth=".02" />
+    </>
+  );
+}
+function PersonGlyph({ id }: { id: string }) {
+  const fill = id === "personSeated" ? "#7f8fa0" : id === "personChild" ? "#b39a7a" : id === "personWalking" ? "#a08c74" : "#8a9a86",
+    s = id === "personChild" ? 0.72 : 1;
+  return (
+    <g transform={`translate(50 70) scale(${s}) translate(-50 -70)`}>
+      <circle cx="50" cy="14" r="7" fill="#d8c2a8" stroke="#7d7f74" strokeWidth="1.2" />
+      {id === "personSeated" ? (
+        <>
+          <path d="M42 24h14l2 26H44Z" fill={fill} stroke="#7d7f74" strokeWidth="1.2" />
+          <path d="M46 48h16v20" fill="none" stroke="#4c5149" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M30 50h32" stroke="#b9976d" strokeWidth="3" />
+        </>
+      ) : (
+        <>
+          <path d="M42 24h16l2 26H40Z" fill={fill} stroke="#7d7f74" strokeWidth="1.2" />
+          <path d={id === "personWalking" ? "M46 50l-6 20M54 50l7 20M41 28l-6 18M59 28l6 18" : "M46 50v20M54 50v20M41 28l-3 20M59 28l3 20"} stroke="#4c5149" strokeWidth="5" strokeLinecap="round" />
+        </>
+      )}
+    </g>
+  );
+}
 function OfficeSymbol({ id, w, d, stroke }: { id: string; w: number; d: number; stroke: string }) {
   const line = "#8f8672";
   if (id === "officeChair")
@@ -1211,6 +1297,8 @@ export function ItemGlyph({
             </>
           )}
         </>
+      ) : isPerson(id) ? (
+        <PersonGlyph id={id} />
       ) : OFFICE_IDS.has(id) ? (
         <OfficeGlyph id={id} />
       ) : GARDEN_IDS.has(id) ? (
@@ -1427,7 +1515,7 @@ export default function Plan(p: Props) {
       };
       return;
     }
-    if (p.tool === "measure") {
+    if (p.tool === "measure" || p.tool === "dimension") {
       const q = snap(point);
       setMeasure({ a: q, b: q });
       measuring.current = true;
@@ -1593,7 +1681,8 @@ export default function Plan(p: Props) {
         (p.design.walls.some((w) => w.id === id) ||
           p.design.furniture.some((f) => f.id === id) ||
           p.design.openings.some((o) => o.id === id) ||
-          p.design.lights.some((l) => l.id === id)))
+          p.design.lights.some((l) => l.id === id) ||
+          p.design.dimensions?.some((m) => m.id === id)))
     ) {
       e.currentTarget.setPointerCapture(e.pointerId);
       drag.current = {
@@ -1612,7 +1701,7 @@ export default function Plan(p: Props) {
   function move(e: React.PointerEvent<SVGSVGElement>) {
     const raw = coordinate(e);
     if (!drag.current) {
-      if (p.tool === "measure") {
+      if (p.tool === "measure" || p.tool === "dimension") {
         const q = snap(raw);
         setCursor(q);
         if (measuring.current)
@@ -1681,6 +1770,11 @@ export default function Plan(p: Props) {
           f.x += dx;
           f.y += dy;
         }
+        const m = d.dimensions?.find((m) => m.id === id);
+        if (m) {
+          m.a = { x: m.a.x + dx, y: m.a.y + dy };
+          m.b = { x: m.b.x + dx, y: m.b.y + dy };
+        }
         const w = d.walls.find((w) => w.id === id);
         if (w) {
           vs.add(w.a);
@@ -1711,6 +1805,16 @@ export default function Plan(p: Props) {
   function up(e: React.PointerEvent<SVGSVGElement>) {
     if (measuring.current) {
       measuring.current = false;
+      // The dimension tool keeps the line in the design.
+      if (p.tool === "dimension" && measure) {
+        if (distance(measure.a, measure.b) >= 0.05) {
+          const d = clone(p.design),
+            m = { id: uid("dim"), a: measure.a, b: measure.b };
+          (d.dimensions ??= []).push(m);
+          apply(d);
+        }
+        setMeasure(null);
+      }
       return;
     }
     const press = wallPress.current;
@@ -2089,7 +2193,9 @@ export default function Plan(p: Props) {
                 strokeWidth=".025"
                 strokeDasharray={warning ? ".08 .04" : undefined}
               />
-              {OFFICE_IDS.has(id) ? (
+              {isPerson(id) ? (
+                <PersonSymbol id={id} w={s.width} d={s.depth} color={c?.color ?? "#8a9a86"} stroke={stroke} />
+              ) : OFFICE_IDS.has(id) ? (
                 <OfficeSymbol id={id} w={s.width} d={s.depth} stroke={stroke} />
               ) : GARDEN_IDS.has(id) ? (
                 <GardenSymbol id={id} w={s.width} d={s.depth} stroke={stroke} />
@@ -2227,6 +2333,16 @@ export default function Plan(p: Props) {
             </g>
           );
         })}
+        {(p.design.dimensions ?? []).map((m) => (
+          <DimensionLine
+            key={m.id}
+            id={m.id}
+            a={m.a}
+            b={m.b}
+            selected={p.selectedIds.includes(m.id)}
+            size={textSize}
+          />
+        ))}
         {rooms.map((r) => {
           const { x, y } = polygonCentroid(r.points);
           return (
@@ -2278,7 +2394,12 @@ export default function Plan(p: Props) {
             <title>Open wall end. Connect it to close the room.</title>
           </circle>
         ))}
-        {measure && distance(measure.a, measure.b) > 1e-6 && (() => {
+        {p.tool === "dimension" && measure && distance(measure.a, measure.b) > 1e-6 && (
+          <g pointerEvents="none" opacity=".7">
+            <DimensionLine id="" a={measure.a} b={measure.b} selected={false} size={textSize} />
+          </g>
+        )}
+        {p.tool === "measure" && measure && distance(measure.a, measure.b) > 1e-6 && (() => {
           const { a, b } = measure,
             l = distance(a, b),
             nx = ((b.y - a.y) / l) * view.w * 0.008,

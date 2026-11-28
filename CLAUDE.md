@@ -79,7 +79,7 @@ Follow this pattern for new reference or asset data. Only put something in `Desi
    - ~~Per-room floor finishes and pricing~~ (done)
    - ~~Multiple floors~~ (done)
    - ~~Stairs + floor openings~~ (done: `stair` catalog item; `stairOpenings()` cuts the slab above in Scene3D and is drawn in the upper plan's ghost; walking up/down stairs: `stairAt()` + `canWalk(..., below)` in model, floor switch via Scene3D `onLevelChange`; next: re-centre camera on floor switch)
-2. Persistent dimension annotations and a measure tool on the plan
+2. ~~Persistent dimension annotations and a measure tool on the plan~~ (done: `Design.dimensions` per floor, `dimension` tool)
 3. DXF export (reuse the `exportSVG` geometry)
 4. Elevation/section views derived from `wallLayers`
 5. Printable PDF sheet (plan + title block + render + cost summary)

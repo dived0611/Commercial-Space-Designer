@@ -26,6 +26,7 @@ import {
   Lock,
   LockOpen,
   Move,
+  MoveHorizontal,
   Ruler,
   Leaf,
   Lightbulb,
@@ -58,6 +59,7 @@ import {
   loadCustomMaterials,
   saveCustomCatalog,
   saveCustomMaterials,
+  isPerson,
 } from "./catalog";
 import { createExample, createStressDesign } from "./examples";
 import { clientSheetHTML } from "./sheet";
@@ -88,6 +90,8 @@ import {
   designQuantities,
   doorStyle,
   detectRooms,
+  dimensionLabel,
+  distance,
   duplicateEntities,
   exportCSV,
   exportProject,
@@ -370,6 +374,7 @@ export default function App() {
     selectedFurniture = design.furniture.find((f) => f.id === selected[0]),
     selectedOpening = design.openings.find((o) => o.id === selected[0]),
     selectedLight = design.lights.find((l) => l.id === selected[0]),
+    selectedDimension = design.dimensions?.find((m) => m.id === selected[0]),
     selectedRoom = rooms.find((r) => r.id === selected[0]),
     selectedWalls = design.walls.filter((w) => selected.includes(w.id));
   function notify(s: string) {
@@ -814,6 +819,7 @@ export default function App() {
       if (e.key.toLowerCase() === "w") setTool("wall");
       if (e.key.toLowerCase() === "h") setTool("pan");
       if (e.key.toLowerCase() === "m" && !cmd) setTool("measure");
+      if (e.key.toLowerCase() === "d" && !cmd) setTool("dimension");
       if (e.key.toLowerCase() === "f") {
         setFitKey((k) => k + 1);
         scene.current?.reset();
@@ -865,6 +871,12 @@ export default function App() {
     { id: "window", icon: <Columns2 size={18} />, label: "Window" },
     { id: "light", icon: <Lightbulb size={18} />, label: "Light" },
     { id: "measure", icon: <Ruler size={18} />, label: "Measure", key: "M" },
+    {
+      id: "dimension",
+      icon: <MoveHorizontal size={18} />,
+      label: "Dimension line",
+      key: "D",
+    },
     { id: "pan", icon: <Hand size={18} />, label: "Pan", key: "H" },
   ];
   const sceneSettings = (
@@ -1340,6 +1352,7 @@ export default function App() {
                     "Bedroom",
                     "Bathroom",
                     "Stairs",
+                    "People",
                     ...(customCatalog.some((c) => c.category === "Custom")
                       ? ["Custom"]
                       : []),
@@ -1402,7 +1415,7 @@ export default function App() {
                           <span className="catalog-name">{c.name}</span>
                           <span className="catalog-meta">
                             {c.category}
-                            <b>{currency(c.price)}</b>
+                            <b>{c.category === "People" ? "Scale figure" : currency(c.price)}</b>
                           </span>
                         </button>
                       );
@@ -1674,6 +1687,8 @@ export default function App() {
                             : `Click to place a ${LIGHT_LABELS[lightKindToPlace].toLowerCase()}.`
                           : tool === "measure"
                             ? "Press and drag to measure. Snaps to corners, the 100 mm grid and 45° angles."
+                          : tool === "dimension"
+                            ? "Press and drag to add a dimension line. It stays on the plan, prints and exports. Draw several; Escape to finish."
                           : tool === "calibrate"
                             ? "Click both ends of a dimension you know on the image, then enter its real length."
                             : tool === "underlay"
@@ -2182,6 +2197,11 @@ export default function App() {
                     )
                   }
                 />
+                {isPerson(selectedFurniture.catalogId) ? (
+                  <p className="microcopy">
+                    Scale figure: never priced, counted or checked for clashes.
+                  </p>
+                ) : (
                 <NumberField
                   label="Unit price"
                   unit="USD"
@@ -2198,6 +2218,7 @@ export default function App() {
                     )
                   }
                 />
+                )}
               </>
             ) : selectedOpening ? (
               <>
@@ -2407,6 +2428,31 @@ export default function App() {
                       : "Walkthrough respects the leaf position and your 0.36 m body width."}
                   </span>
                 </div>
+              </>
+            ) : selectedDimension ? (
+              <>
+                <span className="eyebrow">ANNOTATION / DIMENSION</span>
+                <h2>{dimensionLabel(distance(selectedDimension.a, selectedDimension.b))}</h2>
+                <NumberField
+                  label="Length"
+                  value={distance(selectedDimension.a, selectedDimension.b)}
+                  min={0.05}
+                  onChange={(v) =>
+                    edit((d) => {
+                      // Keep the start point; move the end along the line.
+                      const m = d.dimensions!.find((m) => m.id === selectedDimension.id)!,
+                        l = distance(m.a, m.b);
+                      m.b = {
+                        x: m.a.x + ((m.b.x - m.a.x) / l) * v,
+                        y: m.a.y + ((m.b.y - m.a.y) / l) * v,
+                      };
+                    })
+                  }
+                />
+                <p className="microcopy">
+                  Drag the line in the plan to move it. Dimension lines are notes:
+                  they do not follow walls you move later.
+                </p>
               </>
             ) : selectedLight ? (
               <>

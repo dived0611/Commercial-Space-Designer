@@ -6,7 +6,7 @@ import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import polygonClipping from "polygon-clipping";
-import { BED_BATH_IDS, CATALOG, GARDEN_IDS, KITCHEN_IDS, LIVING_IDS, MATERIALS, OFFICE_IDS, WALL_DECOR_IDS } from "./catalog";
+import { BED_BATH_IDS, CATALOG, GARDEN_IDS, KITCHEN_IDS, LIVING_IDS, MATERIALS, OFFICE_IDS, PEOPLE_IDS, WALL_DECOR_IDS } from "./catalog";
 import { isStair, stairKind, stairSteps } from "./stairs";
 import {
   canOccupy,
@@ -583,6 +583,73 @@ export default function Scene3D(props: Props) {
           for (const [x, y, col] of [[-0.5, 0.6, "#2f7fa8"], [-0.2, 0.45, "#b5562f"], [0.3, 0.7, "#3e4239"]] as const)
             box(g, 0.32, 0.012, 0.002, x, bottom + y, d / 2 + 0.004, mat(col, 0.6));
         }
+      } else if (PEOPLE_IDS.has(id)) {
+        // Scale figure facing +z, modelled at adult size and scaled to fit
+        // the item's height (a child gets a relatively bigger head).
+        const fig = new THREE.Group(),
+          skin = mat("#d8c2a8", 0.8),
+          cloth = mat(c.color, 0.92),
+          legs = mat("#4c5149", 0.9),
+          hair = mat("#4a3b2e", 0.9),
+          V = THREE.Vector3;
+        /** A rounded limb from p to q. */
+        const limb = (p: [number, number, number], q: [number, number, number], r: number, m: THREE.Material) => {
+          const a = new V(...p),
+            b = new V(...q),
+            len = a.distanceTo(b),
+            mesh = new THREE.Mesh(
+              geom(`capsule-${r}-${len.toFixed(3)}`, () => new THREE.CapsuleGeometry(r, len, 4, 10)),
+              m,
+            );
+          mesh.position.copy(a).add(b).multiplyScalar(0.5);
+          mesh.quaternion.setFromUnitVectors(new V(0, 1, 0), b.sub(a).normalize());
+          fig.add(mesh);
+        };
+        const seated = id === "personSeated",
+          walking = id === "personWalking",
+          child = id === "personChild",
+          hip = seated ? 0.5 : 0.93,
+          sz = seated ? -0.14 : 0; // seated torso sits back on the chair
+        // Legs: hip -> knee -> ankle, one per side, plus shoes.
+        for (const sx of [-1, 1]) {
+          const fwd = walking ? sx : 0,
+            knee: [number, number, number] = seated
+              ? [sx * 0.1, 0.52, 0.3]
+              : [sx * 0.1, 0.5, walking ? fwd * 0.11 + 0.03 : 0.01],
+            ankle: [number, number, number] = seated
+              ? [sx * 0.1, 0.1, 0.34]
+              : [sx * 0.1, 0.1, walking ? fwd * 0.2 : 0];
+          limb([sx * 0.09, hip, sz], knee, 0.066, legs);
+          limb(knee, ankle, 0.052, legs);
+          box(fig, 0.1, 0.07, 0.25, ankle[0], 0.035, ankle[2] + 0.05, hair, 0.03);
+        }
+        const chest = hip + 0.27;
+        box(fig, 0.33, 0.2, 0.21, 0, hip + 0.04, sz, legs, 0.08); // pelvis
+        box(fig, 0.38, 0.46, 0.22, 0, chest + 0.06, sz, cloth, 0.09); // torso
+        cyl(fig, 0.05, 0.055, 0.1, 0, chest + 0.33, sz, skin);
+        const headY = chest + 0.47,
+          head = ball(fig, child ? 0.13 : 0.11, 0, headY, sz, skin);
+        head.scale.y *= 1.12;
+        const cap = ball(fig, child ? 0.135 : 0.115, 0, headY + 0.03, sz - 0.015, hair);
+        cap.scale.y *= 0.9;
+        // Arms: shoulder -> elbow -> wrist, swinging opposite the legs.
+        for (const sx of [-1, 1]) {
+          const sh: [number, number, number] = [sx * 0.22, chest + 0.24, sz],
+            swing = walking ? -sx * 0.16 : 0,
+            elbow: [number, number, number] = seated
+              ? [sx * 0.24, chest - 0.02, sz + 0.1]
+              : [sx * 0.25, chest - 0.03, swing * 0.5],
+            wrist: [number, number, number] = seated
+              ? [sx * 0.17, hip + 0.1, 0.2]
+              : [sx * 0.26, chest - 0.3, swing + 0.03];
+          limb(sh, elbow, 0.046, cloth);
+          limb(elbow, wrist, 0.04, skin);
+          ball(fig, 0.045, wrist[0], wrist[1] - 0.03, wrist[2], skin);
+        }
+        const natural = headY + (child ? 0.15 : 0.13);
+        fig.scale.set(w / (child ? 0.42 : 0.5), h / natural, d / (seated ? 0.6 : walking ? 0.6 : 0.3));
+        if (!walking && !seated) fig.scale.z = Math.min(fig.scale.z, fig.scale.x);
+        g.add(fig);
       } else if (GARDEN_IDS.has(id)) {
         const leaf = (shade: string) => mat(shade, 0.9),
           teak = mat("#a98457", 0.8),

@@ -4,6 +4,7 @@ import {
   CUSTOM_CATALOG,
   CUSTOM_MATERIALS,
   MATERIALS,
+  isPerson,
 } from "./catalog";
 import { isStair, stairHeightAt, stairKind, stairOutline } from "./stairs";
 import { isRoomType, type RoomType } from "./roomTypes";
@@ -61,6 +62,8 @@ export type Light = Vec2 & {
   /** Fitting; absent = "pendant" (older files). */
   kind?: LightKind;
 };
+/** A dimension line drawn on the plan: it stays, prints and exports. */
+export type Dimension = { id: string; a: Vec2; b: Vec2 };
 export type LightKind = "pendant" | "ceiling" | "wall";
 export const LIGHT_KINDS: LightKind[] = ["pendant", "ceiling", "wall"];
 export const lightKind = (l: Light): LightKind => l.kind ?? "pendant";
@@ -86,6 +89,8 @@ export type Design = {
   roomFloors?: Record<string, string>;
   /** What each room is used for, keyed by room ID (optional). */
   roomTypes?: Record<string, RoomType>;
+  /** Dimension lines on the plan (optional). */
+  dimensions?: Dimension[];
   /** Floors above the ground floor, bottom to top. The top-level geometry
    * fields above are the ground floor. Optional so older files still load. */
   levels?: Level[];
@@ -97,7 +102,11 @@ export type Design = {
 export type LevelGeometry = Pick<
   Design,
   "vertices" | "walls" | "openings" | "furniture" | "lights" | "roomNames"
-> & { roomFloors?: Record<string, string>; roomTypes?: Record<string, RoomType> };
+> & {
+  roomFloors?: Record<string, string>;
+  roomTypes?: Record<string, RoomType>;
+  dimensions?: Dimension[];
+};
 export type Level = LevelGeometry & { id: string; name: string };
 export type Project = {
   version: 1;
@@ -133,6 +142,7 @@ const geometryOf = (d: LevelGeometry): LevelGeometry => ({
   roomNames: d.roomNames,
   ...(d.roomFloors ? { roomFloors: d.roomFloors } : {}),
   ...(d.roomTypes ? { roomTypes: d.roomTypes } : {}),
+  ...(d.dimensions ? { dimensions: d.dimensions } : {}),
 });
 export const levelIds = (d: Design) => [
   GROUND,
@@ -144,7 +154,7 @@ export function levelView(d: Design, id: string): Design {
   const { levels, ...shared } = d,
     level = levels?.find((l) => l.id === id);
   if (!level) return shared;
-  const { roomFloors: _ground, roomTypes: _groundTypes, ...rest } = shared;
+  const { roomFloors: _ground, roomTypes: _groundTypes, dimensions: _groundDims, ...rest } = shared;
   return { ...rest, ...geometryOf(level) };
 }
 export function withLevel(base: Design, id: string, view: Design): Design {
@@ -152,7 +162,7 @@ export function withLevel(base: Design, id: string, view: Design): Design {
     levels = base.levels;
   if (!levels?.some((l) => l.id === id))
     return levels ? { ...shared, levels } : shared;
-  const { roomFloors: _view, roomTypes: _viewTypes, ...sharedOnly } = shared;
+  const { roomFloors: _view, roomTypes: _viewTypes, dimensions: _viewDims, ...sharedOnly } = shared;
   return {
     ...sharedOnly,
     ...geometryOf(base),
@@ -668,7 +678,9 @@ export type Warning = {
 };
 export function collisionWarnings(d: Design): Warning[] {
   const out: Warning[] = [];
-  const fs = d.furniture.filter((f) => furnitureSize(f).height > 0.06);
+  const fs = d.furniture.filter(
+    (f) => furnitureSize(f).height > 0.06 && !isPerson(f.catalogId),
+  );
   const name = (f: Furniture) =>
     allCatalog().find((c) => c.id === f.catalogId)?.name ?? "Custom object";
   for (let i = 0; i < fs.length; i++) {
@@ -727,7 +739,25 @@ export function validateDesign(d: Design): string[] {
   }
   const errors: string[] = [];
   const finite = (...v: number[]) => v.every(Number.isFinite);
+  if (
+    d.dimensions !== undefined &&
+    (!Array.isArray(d.dimensions) ||
+      d.dimensions.length > 300 ||
+      !d.dimensions.every(
+        (m) =>
+          m &&
+          typeof m.id === "string" &&
+          /^[A-Za-z0-9:_-]+$/.test(m.id) &&
+          m.a &&
+          m.b &&
+          finite(m.a.x, m.a.y, m.b.x, m.b.y) &&
+          [m.a.x, m.a.y, m.b.x, m.b.y].every((v) => Math.abs(v) <= 50) &&
+          distance(m.a, m.b) >= 0.05,
+      ))
+  )
+    return ["Dimension lines need valid points, at least 0.05 m apart (limit 300)."];
   const all = [
+    ...(d.dimensions ?? []),
     ...d.vertices,
     ...d.walls,
     ...d.openings,
@@ -1067,6 +1097,7 @@ export function deleteEntities(design: Design, ids: string[]) {
   );
   d.furniture = d.furniture.filter((f) => !ids.includes(f.id));
   d.lights = d.lights.filter((l) => !ids.includes(l.id));
+  if (d.dimensions) d.dimensions = d.dimensions.filter((m) => !ids.includes(m.id));
   d.vertices = d.vertices.filter((v) =>
     d.walls.some((w) => w.a === v.id || w.b === v.id),
   );
@@ -1078,6 +1109,12 @@ export function duplicateEntities(design: Design, ids: string[]) {
     d.furniture.push({ ...f, id: uid("f"), x: f.x + 0.5, y: f.y + 0.5 });
   for (const l of design.lights.filter((l) => ids.includes(l.id)))
     d.lights.push({ ...l, id: uid("light"), x: l.x + 0.5, y: l.y + 0.5 });
+  for (const m of (design.dimensions ?? []).filter((m) => ids.includes(m.id)))
+    (d.dimensions ??= []).push({
+      id: uid("dim"),
+      a: { x: m.a.x + 0.5, y: m.a.y + 0.5 },
+      b: { x: m.b.x + 0.5, y: m.b.y + 0.5 },
+    });
   for (const o of design.openings.filter(
     (o) => ids.includes(o.id) && !ids.includes(o.wallId),
   ))
@@ -1213,6 +1250,7 @@ export function canOccupy(d: Design, p: Vec2, radius = 0.18) {
     if (
       s.height < 0.06 ||
       isStair(f.catalogId) ||
+      isPerson(f.catalogId) ||
       furnitureSpan(f).bottom > 2 // hung above head height
     )
       continue;
@@ -1300,7 +1338,8 @@ export function quantities(d: Design) {
     unitPrice: number;
     total: number;
   }[] = [];
-  for (const f of d.furniture) {
+  const bought = d.furniture.filter((f) => !isPerson(f.catalogId));
+  for (const f of bought) {
     const c = allCatalog().find((c) => c.id === f.catalogId),
       size = furnitureSize(f),
       unitPrice = f.unitPrice ?? c?.price ?? 0,
@@ -1357,7 +1396,7 @@ export function quantities(d: Design) {
     wallArea,
     doors,
     windows,
-    furnitureCount: d.furniture.length,
+    furnitureCount: bought.length,
     furniture,
     floor,
     wall,
@@ -1420,6 +1459,21 @@ function doorSVG(o: Opening) {
   }
   return `<path d="M0 0 L0 ${w} M${w} 0 A${w} ${w} 0 0 1 0 ${w}" ${stroke}/>`;
 }
+/** A dimension line with end ticks and its length, for the SVG export. */
+function dimensionSVG(m: Dimension) {
+  const { a, b } = m,
+    l = distance(a, b),
+    nx = ((b.y - a.y) / l) * 0.1,
+    ny = (-(b.x - a.x) / l) * 0.1,
+    deg = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI,
+    up = deg >= 90 || deg < -90 ? deg + 180 : deg,
+    mx = (a.x + b.x) / 2 + nx * 1.4,
+    my = (a.y + b.y) / 2 + ny * 1.4,
+    st = `stroke="#b5562f" stroke-width=".015"`;
+  return `<g data-id="${m.id}" data-length-m="${l}"><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" ${st}/>${[a, b].map((q) => `<line x1="${q.x - nx}" y1="${q.y - ny}" x2="${q.x + nx}" y2="${q.y + ny}" ${st}/>`).join("")}<text x="${mx}" y="${my}" font-size=".16" text-anchor="middle" dominant-baseline="middle" fill="#b5562f" transform="rotate(${up} ${mx} ${my})" paint-order="stroke" stroke="#faf9f5" stroke-width=".05">${dimensionLabel(l)}</text></g>`;
+}
+/** "4.20 m" — dimension lines show centimetres. */
+export const dimensionLabel = (l: number) => `${l.toFixed(2)} m`;
 const esc = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 export function exportSVG(d: Design) {
@@ -1470,6 +1524,7 @@ export function exportSVG(d: Design) {
             )}" fill="${allCatalog().find((c) => c.id === f.catalogId)?.color ?? "#b89c75"}" stroke="#66695b" stroke-width=".02"/>`,
       )
       .join("") +
+    (d.dimensions ?? []).map((m) => dimensionSVG(m)).join("") +
     // Room labels last, so furniture never hides them.
     rooms
       .map(

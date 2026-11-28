@@ -421,6 +421,21 @@ CATALOG.push(
   office("storageCabinet", "Storage cabinet", [1.0, 0.45, 2.0], 54000, "#e9e6dc", "Two doors / adjustable shelves"),
   office("whiteboard", "Whiteboard", [1.8, 0.05, 2.1], 21000, "#f7f7f4", "Magnetic / pen tray", { mount: 0.9, wall: true }),
 );
+// People: scale figures for the 3D view. They cost nothing, never count in
+// quantities, and never clash with furniture (a seated figure sits on a chair).
+const person = (id: string, name: string, [width, depth, height]: [number, number, number], color: string, description: string): CatalogItem => ({
+  id, name, category: "People", width, depth, height, price: 0, color, description,
+});
+CATALOG.push(
+  person("personStanding", "Standing person", [0.5, 0.3, 1.75], "#8a9a86", "Scale figure / 1.75 m"),
+  person("personWalking", "Walking person", [0.5, 0.6, 1.7], "#a08c74", "Scale figure / mid-stride"),
+  person("personSeated", "Seated person", [0.5, 0.6, 1.3], "#7f8fa0", "Place on a chair or sofa"),
+  person("personChild", "Child", [0.36, 0.24, 1.2], "#b39a7a", "Scale figure / 1.20 m"),
+);
+export const PEOPLE_IDS = new Set(
+  CATALOG.filter((c) => c.category === "People").map((c) => c.id),
+);
+export const isPerson = (id: string) => PEOPLE_IDS.has(id);
 export const OFFICE_IDS = new Set(
   CATALOG.filter((c) => c.category === "Office").map((c) => c.id),
 );
