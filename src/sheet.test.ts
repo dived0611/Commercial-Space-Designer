@@ -11,6 +11,7 @@ import {
   GROUND,
 } from "./model";
 import { clientSheetHTML } from "./sheet";
+import { floorSeats, seatLabel } from "./seats";
 
 const cafe = () => createExample("cafe").designs[0];
 const money = (c: number) =>
@@ -28,6 +29,11 @@ describe("client sheet", () => {
         date: "27 Nov 2026",
       });
     expect(html).toContain("@page { size: A4 landscape");
+    // Seats per room and in the header.
+    const seats = floorSeats(d).total;
+    expect(seats).toBeGreaterThan(0);
+    expect(html).toContain("<th class=\"n\">Seats</th>");
+    expect(html).toContain(`m² total floor area · ${seatLabel(seats)}`);
     expect(html).toContain("data:image/svg+xml");
     expect(html).toContain('src="data:image/png;base64,AAAA"');
     expect(html).toContain("The Sunday Cafe");

@@ -30,6 +30,7 @@ npm run verify:browser   # end-to-end Playwright run against a running app (FORM
 - `src/catalog.ts`: built-in catalog/materials and the mutable `CUSTOM_CATALOG` / `CUSTOM_MATERIALS` globals for user uploads. `model.ts` sees custom items through these globals, so App keeps its React state and the globals in sync.
 - `src/underlay.ts`: plan image underlay (type, calibration math, downscale, storage).
 - `src/library.ts`: the project library (every project on this device): open/save/add/duplicate/delete, legacy `forma-project` migration. App autosaves through `saveProject`.
+- `src/seats.ts`: seats per catalog item (`seatsOf`), per room and per design; plan labels, the space panel and the client sheet read it.
 - `src/stairs.ts`: every stair type as one local description (`stairSteps`, `stairHeightAt`, `stairOutline`, `stairPath`); 3D, plan symbol, floor opening and walking all read it. Add a stair type there, not in the renderers.
 
 ### Wall geometry (straight or curved)
@@ -83,4 +84,4 @@ Follow this pattern for new reference or asset data. Only put something in `Desi
 3. DXF export (reuse the `exportSVG` geometry)
 4. Elevation/section views derived from `wallLayers`
 5. Printable PDF sheet (plan + title block + render + cost summary)
-6. Seat count / occupancy density per room
+6. ~~Seat count / occupancy density per room~~ (done: `seats.ts`)

@@ -71,6 +71,7 @@ import {
 } from "./model";
 import { calibrateUnderlay, type Underlay } from "./underlay";
 import { roomType } from "./roomTypes";
+import { floorSeats, seatLabel } from "./seats";
 
 export type Tool =
   | "select"
@@ -1855,6 +1856,7 @@ export default function Plan(p: Props) {
     });
   }
   const rooms = detectRooms(p.design),
+    seats = floorSeats(p.design).rooms,
     textSize = Math.max(0.22, view.w * 0.023),
     wallEnds = new Map<string, number>();
   for (const w of p.design.walls)
@@ -2344,7 +2346,9 @@ export default function Plan(p: Props) {
           />
         ))}
         {rooms.map((r) => {
-          const { x, y } = polygonCentroid(r.points);
+          const { x, y } = polygonCentroid(r.points),
+            n = seats.find((s) => s.id === r.id)?.seats ?? 0,
+            half = n ? 1.45 : 1.18;
           return (
             <g
               key={r.id}
@@ -2352,9 +2356,9 @@ export default function Plan(p: Props) {
               transform={`translate(${x} ${y - 1.35})`}
             >
               <rect
-                x="-1.18"
+                x={-half}
                 y="-.25"
-                width="2.36"
+                width={half * 2}
                 height=".6"
                 rx=".1"
                 fill="#f4f3ea"
@@ -2373,6 +2377,12 @@ export default function Plan(p: Props) {
                   ? `${roomType(p.design.roomTypes?.[r.id])!.label} · `
                   : ""}
                 {r.area.toFixed(2)} m²
+                {n > 0 && (
+                  <tspan data-testid="room-seats" fill="#7d8f62" fontWeight="600">
+                    {" · "}
+                    {seatLabel(n)}
+                  </tspan>
+                )}
               </text>
             </g>
           );

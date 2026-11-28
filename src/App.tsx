@@ -63,6 +63,7 @@ import {
 } from "./catalog";
 import { createExample, createStressDesign } from "./examples";
 import { clientSheetHTML } from "./sheet";
+import { designSeats, floorSeats } from "./seats";
 import {
   addProject,
   deleteProject,
@@ -2571,6 +2572,21 @@ export default function App() {
                       <small>m²</small>
                     </b>
                     <span>Floor area</span>
+                  </div>
+                  <div>
+                    <b data-testid="seat-count">
+                      {selectedRoom
+                        ? (floorSeats(design).rooms.find((r) => r.id === selectedRoom.id)?.seats ?? 0)
+                        : designSeats(fullDesign)}
+                    </b>
+                    <span>
+                      {(() => {
+                        const r = selectedRoom && floorSeats(design).rooms.find((r) => r.id === selectedRoom.id);
+                        return r?.perSeat
+                          ? `Seats · ${r.perSeat.toFixed(1)} m²/seat`
+                          : "Seats";
+                      })()}
+                    </span>
                   </div>
                   <div>
                     <b>{design.furniture.length}</b>

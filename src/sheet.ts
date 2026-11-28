@@ -1,5 +1,6 @@
 import { CUSTOM_MATERIALS, MATERIALS } from "./catalog";
 import { roomType } from "./roomTypes";
+import { floorSeats, seatLabel } from "./seats";
 import {
   designQuantities,
   detectRooms,
@@ -36,7 +37,8 @@ export function clientSheetHTML(opts: {
 
   const floors = ids.map((id) => {
     const view = levelView(design, id),
-      rooms = detectRooms(view);
+      rooms = detectRooms(view),
+      seats = floorSeats(view);
     return {
       name: levelName(design, id),
       svg: exportSVG(view),
@@ -46,10 +48,13 @@ export function clientSheetHTML(opts: {
         type: roomType(view.roomTypes?.[r.id])?.label ?? "",
         area: r.area,
         finish: material(roomFloorMaterial(view, r.id)),
+        seats: seats.rooms.find((s) => s.id === r.id)?.seats ?? 0,
       })),
+      seats: seats.total,
     };
   });
-  const multi = floors.length > 1;
+  const multi = floors.length > 1,
+    totalSeats = floors.reduce((s, f) => s + f.seats, 0);
 
   const plans = floors
     .map(
@@ -64,7 +69,7 @@ export function clientSheetHTML(opts: {
     .flatMap((f) =>
       f.rooms.map(
         (r) =>
-          `<tr>${multi ? `<td>${esc(f.name)}</td>` : ""}<td>${esc(r.name)}</td><td>${esc(r.type)}</td><td>${esc(r.finish)}</td><td class="n">${r.area.toFixed(2)} m²</td></tr>`,
+          `<tr>${multi ? `<td>${esc(f.name)}</td>` : ""}<td>${esc(r.name)}</td><td>${esc(r.type)}</td><td>${esc(r.finish)}</td><td class="n">${r.seats || ""}</td><td class="n">${r.area.toFixed(2)} m²</td></tr>`,
       ),
     )
     .join("");
@@ -119,15 +124,15 @@ export function clientSheetHTML(opts: {
 </style></head>
 <body><main class="sheet">
   <header>
-    <div><h1>${esc(projectName)}</h1><p>${esc(design.name)} · ${floors.length} ${floors.length === 1 ? "floor" : "floors"} · ${q.floorArea.toFixed(2)} m² total floor area</p></div>
+    <div><h1>${esc(projectName)}</h1><p>${esc(design.name)} · ${floors.length} ${floors.length === 1 ? "floor" : "floors"} · ${q.floorArea.toFixed(2)} m² total floor area${totalSeats ? ` · ${seatLabel(totalSeats)}` : ""}</p></div>
     <div class="meta">${esc(date)}<br>Designed with Forma</div>
   </header>
   <section class="plans">${plans}</section>
   <section class="side">
     ${render ? `<img class="render" alt="3D view" src="${render}">` : `<div class="norender">Open the 3D view to include a render</div>`}
     <div><h2>Rooms</h2><table>
-      <tr>${multi ? "<th>Floor</th>" : ""}<th>Room</th><th>Type</th><th>Floor finish</th><th class="n">Area</th></tr>
-      ${roomRows || `<tr><td colspan="${multi ? 5 : 4}">No closed rooms yet</td></tr>`}
+      <tr>${multi ? "<th>Floor</th>" : ""}<th>Room</th><th>Type</th><th>Floor finish</th><th class="n">Seats</th><th class="n">Area</th></tr>
+      ${roomRows || `<tr><td colspan="${multi ? 6 : 5}">No closed rooms yet</td></tr>`}
     </table>${typeTotals ? `<p class="types">${typeTotals}</p>` : ""}</div>
     <div><h2>Estimated budget</h2><table>
       ${costs.map(([k, v]) => `<tr><td>${k}</td><td class="n">${money(v)}</td></tr>`).join("")}

@@ -1211,10 +1211,10 @@ button.primary:hover {
   padding: 21px 0 23px;
   margin-bottom: 21px;
   border-bottom: 1px solid var(--line);
-  gap: 27px;
+  gap: 18px;
 }
 .space-stats > div + div {
-  padding-left: 24px;
+  padding-left: 16px;
   border-left: 1px solid var(--line);
 }
 .space-stats b {
@@ -1232,6 +1232,7 @@ button.primary:hover {
 }
 .space-stats span {
   display: block;
+  white-space: nowrap;
   font-size: 8px;
   margin-top: 7px;
   color: #9fab8e;
