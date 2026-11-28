@@ -900,6 +900,8 @@ export default function Scene3D(props: Props) {
     // The floor a stair-triggered level change was requested from; no new
     // request is made until the edited floor actually changes.
     let levelRequest: Design | null = null;
+    const MAX_SHADOWED_LAMPS = 16;
+    let shadowedLamps = 0;
     let outlines = new THREE.Group();
     scene.add(outlines);
     const customLoaded = new Map<string, THREE.Group>();
@@ -955,6 +957,7 @@ export default function Scene3D(props: Props) {
       g.traverse((o) => {
         const m = o as THREE.Mesh;
         if (o instanceof THREE.InstancedMesh) o.dispose();
+        if (o instanceof THREE.PointLight) o.dispose(); // frees its shadow map
         if (m.geometry?.userData.temporary) m.geometry.dispose();
         if (m.userData.temporaryMaterial) {
           const ms = Array.isArray(m.material) ? m.material : [m.material];
@@ -983,6 +986,7 @@ export default function Scene3D(props: Props) {
       sun.intensity = d.lighting.daylight * 3.1;
       // Each floor's slab is opened over the stairs of the floor below it.
       const below = current.current.below ?? [];
+      shadowedLamps = 0; // the edited floor's lamps get shadows first
       const openingsFrom = (x?: Design) => (x ? stairOpenings(x) : []);
       buildLevel(d, content, isWalk, openingsFrom(below.at(-1)?.design));
       below.forEach((b, i) => {
@@ -1038,6 +1042,8 @@ export default function Scene3D(props: Props) {
         geo.translate(0, -FLOOR_SLAB, 0);
         const mesh = new THREE.Mesh(geo, surface(roomFloorMaterial(d, r.id)));
         mesh.receiveShadow = true;
+        // Slabs block light, so a lamp only lights its own floor.
+        mesh.castShadow = true;
         mesh.userData.entityId = r.id;
         content.add(mesh);
       }
@@ -1290,6 +1296,19 @@ export default function Scene3D(props: Props) {
           2,
         );
         light.position.y = -0.14;
+        // Shadows stop a lamp's light at walls and floor slabs (it would
+        // otherwise light the floors above and below). Shadow maps update only
+        // on rebuild (autoUpdate is off), so the cost is per edit, not per
+        // frame; the number of shadowed lamps is capped per rebuild.
+        if (shadowedLamps < MAX_SHADOWED_LAMPS) {
+          shadowedLamps++;
+          light.castShadow = true;
+          light.shadow.mapSize.set(256, 256);
+          light.shadow.camera.near = 0.05;
+          light.shadow.camera.far = 9;
+          light.shadow.bias = -0.004;
+          light.shadow.normalBias = 0.03;
+        }
         g.add(light);
         g.traverse((o) => (o.userData.entityId = l.id));
         content.add(g);
