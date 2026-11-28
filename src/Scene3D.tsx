@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import polygonClipping from "polygon-clipping";
-import { CATALOG, MATERIALS, STAIR_ID } from "./catalog";
+import { CATALOG, KITCHEN_IDS, MATERIALS, STAIR_ID } from "./catalog";
 import {
   canOccupy,
   canWalk,
@@ -499,6 +499,93 @@ export default function Scene3D(props: Props) {
         for (let x = -w / 2; x <= w / 2; x += 0.115)
           box(g, 0.045, h, 0.09, x, h / 2, 0, oak);
         box(g, w + 0.1, 0.06, 0.36, 0, 0.03, 0, dark);
+      } else if (KITCHEN_IDS.has(id)) {
+        // Kitchen units. Fronts face +z; worktops sit at 0.9 m.
+        const steel = mat("#c8cbc5", 0.32, 0.65),
+          black = mat("#1d201d", 0.18, 0.25),
+          front = mat("#ece6d8", 0.55),
+          front2 = mat("#ddd5c3", 0.55),
+          handle = (x: number, y: number, len: number, vertical = false) =>
+            vertical
+              ? box(g, 0.018, len, 0.025, x, y, d / 2 + 0.012, brass)
+              : box(g, len, 0.018, 0.025, x, y, d / 2 + 0.012, brass);
+        /** Floor unit: recessed plinth, carcass, worktop; drawer + door. */
+        const unit = (fronts = true, top = stone) => {
+          box(g, w - 0.04, 0.1, d - 0.09, 0, 0.05, -0.03, dark);
+          box(g, w, h - 0.14, d - 0.03, 0, 0.1 + (h - 0.14) / 2, -0.015, front2);
+          box(g, w + 0.004, 0.04, d + 0.02, 0, h - 0.02, 0.01, top);
+          if (!fronts) return;
+          box(g, w - 0.006, 0.16, 0.02, 0, h - 0.13, d / 2 - 0.02, front);
+          box(g, w - 0.006, h - 0.37, 0.02, 0, 0.1 + (h - 0.37) / 2 + 0.005, d / 2 - 0.02, front);
+          handle(0, h - 0.13, w * 0.45);
+          handle(w / 2 - 0.07, h - 0.36, 0.16, true);
+        };
+        if (id === "kbase") unit();
+        else if (id === "kwall") {
+          const bottom = c.mount!,
+            ch = h - bottom;
+          box(g, w, ch, d - 0.02, 0, bottom + ch / 2, -0.01, front2);
+          for (const x of [-1, 1]) {
+            box(g, w / 2 - 0.006, ch - 0.006, 0.02, (x * w) / 4, bottom + ch / 2, d / 2 - 0.01, front);
+            box(g, 0.018, 0.14, 0.025, x * 0.04, bottom + 0.12, d / 2 + 0.008, brass);
+          }
+        } else if (id === "ksink") {
+          unit();
+          // Basin: a dark recess and a steel rim, set into the worktop.
+          box(g, 0.5, 0.004, 0.38, -0.12, h + 0.001, 0.02, black);
+          box(g, 0.56, 0.006, 0.44, -0.12, h, 0.02, steel);
+          box(g, 0.48, 0.005, 0.36, -0.12, h + 0.003, 0.02, mat("#8e938d", 0.3, 0.7));
+          for (let i = 0; i < 6; i++)
+            box(g, 0.3, 0.004, 0.012, 0.3, h + 0.002, -0.1 + i * 0.05, steel);
+          // Tap: column, swan neck, lever.
+          cyl(g, 0.022, 0.026, 0.3, -0.12, h + 0.15, -d / 2 + 0.09, brass);
+          box(g, 0.026, 0.026, 0.18, -0.12, h + 0.3, -d / 2 + 0.17, brass);
+          box(g, 0.05, 0.012, 0.012, -0.07, h + 0.22, -d / 2 + 0.09, brass);
+        } else if (id === "krange") {
+          box(g, w - 0.04, 0.1, d - 0.09, 0, 0.05, -0.03, dark);
+          box(g, w, h - 0.14, d - 0.02, 0, 0.1 + (h - 0.14) / 2, -0.01, steel);
+          box(g, w, 0.03, d, 0, h - 0.015, 0, black); // glass hob
+          for (const [x, z, r] of [[-0.14, -0.12, 0.085], [0.14, -0.12, 0.07], [-0.14, 0.13, 0.07], [0.14, 0.13, 0.085]] as const) {
+            cyl(g, r, r, 0.004, x, h + 0.001, z, mat("#5b5f59", 0.4, 0.3));
+            cyl(g, r * 0.6, r * 0.6, 0.005, x, h + 0.002, z, black);
+          }
+          box(g, w - 0.08, 0.42, 0.02, 0, 0.42, d / 2, black); // oven window
+          box(g, w - 0.02, 0.5, 0.012, 0, 0.42, d / 2 - 0.012, steel);
+          handle(0, 0.7, w * 0.7);
+          for (let i = 0; i < 4; i++)
+            cyl(g, 0.016, 0.016, 0.02, -0.18 + i * 0.12, h - 0.08, d / 2 + 0.01, black).rotation.x = Math.PI / 2;
+        } else if (id === "kfridge") {
+          box(g, w, h - 0.04, d - 0.02, 0, h / 2 + 0.02, -0.01, steel, 0.02);
+          box(g, w - 0.01, 0.006, 0.006, 0, 0.78, d / 2, black); // freezer gap
+          box(g, w - 0.08, 0.05, d - 0.1, 0, 0.025, -0.02, dark);
+          handle(w / 2 - 0.08, 1.35, 0.6, true);
+          handle(w / 2 - 0.08, 0.55, 0.3, true);
+        } else if (id === "kdish") {
+          unit(false);
+          box(g, w - 0.006, h - 0.17, 0.02, 0, 0.1 + (h - 0.17) / 2, d / 2 - 0.02, steel);
+          box(g, w - 0.006, 0.07, 0.022, 0, h - 0.08, d / 2 - 0.018, mat("#8e938d", 0.3, 0.7));
+          handle(0, h - 0.16, w * 0.6);
+          ball(g, 0.006, w / 2 - 0.06, h - 0.08, d / 2 + 0.005, mat("#7fbf8a", 0.4, 0));
+        } else if (id === "khood") {
+          const bottom = c.mount!;
+          box(g, w, 0.05, d, 0, bottom + 0.025, 0, steel);
+          const canopy = box(g, w, 0.22, d, 0, bottom + 0.16, -0.02, steel);
+          canopy.scale.set(w * 0.94, 0.22, d * 0.8);
+          box(g, 0.26, h - bottom - 0.27, 0.24, 0, (h + bottom + 0.27) / 2, -d / 2 + 0.12, steel);
+          box(g, w - 0.08, 0.004, d - 0.08, 0, bottom - 0.001, 0, mat("#8e938d", 0.3, 0.7)); // filter
+        } else if (id === "kisland") {
+          // Oak body with drawers on the kitchen side (-z) and a quartz top
+          // that overhangs the seating side (+z).
+          const bodyD = d - 0.3;
+          box(g, w - 0.04, 0.1, bodyD - 0.08, 0, 0.05, -0.15, dark);
+          box(g, w - 0.1, h - 0.14, bodyD, 0, 0.1 + (h - 0.14) / 2, -0.15, m);
+          box(g, w, 0.04, d, 0, h - 0.02, 0, stone, 0.006);
+          for (let i = 0; i < 3; i++) {
+            const x = -w / 3 + (i * w) / 3;
+            box(g, w / 3 - 0.04, h - 0.18, 0.02, x, 0.1 + (h - 0.18) / 2, -0.15 - bodyD / 2 - 0.01, oak);
+            box(g, 0.16, 0.018, 0.025, x, h - 0.12, -0.15 - bodyD / 2 - 0.025, brass);
+          }
+        }
       } else if (id === STAIR_ID) {
         // Solid straight flight rising toward local -z (the plan's UP arrow),
         // with a slim handrail on the +x side. Scaling the instance to the

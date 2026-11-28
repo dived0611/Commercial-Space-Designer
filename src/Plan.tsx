@@ -5,6 +5,7 @@ import {
   CUSTOM_CATALOG,
   CUSTOM_MATERIALS,
   MATERIALS,
+  KITCHEN_IDS,
   STAIR_ID,
 } from "./catalog";
 
@@ -80,6 +81,157 @@ type Props = {
   warnings: Warning[];
   fitKey: number;
 };
+/** Plan symbol of a kitchen unit, in its local frame (front = +y). */
+function KitchenSymbol({
+  id,
+  w,
+  d,
+  color,
+  stroke,
+}: {
+  id: string;
+  w: number;
+  d: number;
+  color: string;
+  stroke: string;
+}) {
+  const overhead = id === "kwall" || id === "khood",
+    label = (text: string) => (
+      <text
+        textAnchor="middle"
+        dominantBaseline="middle"
+        fontSize={Math.min(0.16, w * 0.28)}
+        fontWeight="600"
+        fill="#6b6f62"
+      >
+        {text}
+      </text>
+    );
+  return (
+    <>
+      <rect
+        x={-w / 2}
+        y={-d / 2}
+        width={w}
+        height={d}
+        fill={overhead ? "none" : color}
+        fillOpacity={id === "kisland" ? 0.55 : 0.7}
+        stroke={stroke}
+        strokeWidth=".024"
+        strokeDasharray={overhead ? ".08 .05" : undefined}
+      />
+      {/* Front edge marks which way the unit faces. */}
+      {!overhead && id !== "kisland" && (
+        <line
+          x1={-w / 2 + 0.03}
+          x2={w / 2 - 0.03}
+          y1={d / 2 - 0.05}
+          y2={d / 2 - 0.05}
+          stroke="#a99d84"
+          strokeWidth=".012"
+        />
+      )}
+      {id === "ksink" && (
+        <>
+          <rect x={-0.12 - 0.25} y={-0.17} width=".5" height=".38" rx=".05" fill="#f4f3ee" stroke="#8e938d" strokeWidth=".02" />
+          <circle cx="-.12" cy=".03" r=".025" fill="#8e938d" />
+          <circle cx="-.12" cy={-d / 2 + 0.09} r=".03" fill="#b39a62" />
+        </>
+      )}
+      {id === "krange" &&
+        [[-0.14, -0.12, 0.085], [0.14, -0.12, 0.07], [-0.14, 0.13, 0.07], [0.14, 0.13, 0.085]].map(([x, y, r], i) => (
+          <circle key={i} cx={x} cy={y} r={r} fill="none" stroke="#4d514b" strokeWidth=".018" />
+        ))}
+      {id === "kfridge" && label("REF")}
+      {id === "kdish" && label("DW")}
+      {id === "khood" && (
+        <path
+          d={`M${-w / 2} ${-d / 2} L${w / 2} ${d / 2} M${w / 2} ${-d / 2} L${-w / 2} ${d / 2}`}
+          stroke="#8e938d"
+          strokeWidth=".015"
+        />
+      )}
+      {id === "kwall" && (
+        <line x1="0" x2="0" y1={-d / 2} y2={d / 2} stroke="#a99d84" strokeWidth=".015" strokeDasharray=".05 .04" />
+      )}
+      {id === "kisland" && (
+        <rect
+          x={-w / 2 + 0.05}
+          y={-d / 2}
+          width={w - 0.1}
+          height={d - 0.3}
+          fill="#b9976d"
+          fillOpacity=".55"
+          stroke="#8b785c"
+          strokeWidth=".014"
+        />
+      )}
+    </>
+  );
+}
+/** Catalog card picture of a kitchen unit (isometric sketch). */
+function KitchenGlyph({ id }: { id: string }) {
+  const body = id === "krange" || id === "kfridge" || id === "kdish" || id === "khood" ? "#c9ccc6" : id === "kisland" ? "#c9a77b" : "#e8e1d1",
+    edge = "#7d7f74";
+  if (id === "kfridge")
+    return (
+      <>
+        <path d="m34 10 22-8 16 8v54L50 72 34 64Z" fill={body} stroke={edge} strokeWidth="1.3" />
+        <path d="m34 10 16 8 22-8M50 18v54" fill="none" stroke={edge} strokeWidth="1" />
+        <path d="m34 44 16 8" stroke={edge} strokeWidth="1" />
+        <path d="M46 24v14M46 54v8" stroke="#b39a62" strokeWidth="2" />
+      </>
+    );
+  if (id === "khood")
+    return (
+      <>
+        <path d="M44 4h12v26H44Z" fill={body} stroke={edge} strokeWidth="1.2" />
+        <path d="m30 30h40l8 14H22Z" fill={body} stroke={edge} strokeWidth="1.3" />
+        <path d="M22 44h56v4H22Z" fill="#9ea39c" stroke={edge} strokeWidth="1" />
+      </>
+    );
+  if (id === "kwall")
+    return (
+      <>
+        <path d="m20 16 38-12 24 10v30L44 56 20 46Z" fill={body} stroke={edge} strokeWidth="1.3" />
+        <path d="m20 16 24 10 38-12M44 26v30M32 21v30" fill="none" stroke={edge} strokeWidth="1" />
+        <path d="M27 40v6M39 45v6" stroke="#b39a62" strokeWidth="1.8" />
+        <path d="M20 64h62" stroke="#c3c4b5" strokeWidth="1" strokeDasharray="3 3" />
+      </>
+    );
+  const wide = id === "ksink" || id === "kisland";
+  return (
+    <>
+      <ellipse cx="51" cy="64" rx="30" ry="5" fill="#373e2b" opacity=".07" />
+      <path
+        d={wide ? "m12 32 46-16 30 12v26L42 70 12 56Z" : "m22 30 34-13 24 11v28L46 68 22 56Z"}
+        fill={body}
+        stroke={edge}
+        strokeWidth="1.3"
+      />
+      <path
+        d={wide ? "m12 32 30 14 46-18M42 46v24" : "m22 30 24 12 34-14M46 42v26"}
+        fill="none"
+        stroke={edge}
+        strokeWidth="1"
+      />
+      <path
+        d={wide ? "m11 31 47-17 31 13-47 18Z" : "m21 29 35-13 25 11-35 14Z"}
+        fill="#ece7dd"
+        stroke="#a5987d"
+      />
+      {id === "ksink" && <ellipse cx="44" cy="30" rx="10" ry="4" fill="#9ea39c" stroke={edge} strokeWidth=".8" />}
+      {id === "ksink" && <path d="M58 26v-9h6" fill="none" stroke="#b39a62" strokeWidth="2" />}
+      {id === "krange" &&
+        [[42, 24], [56, 19], [52, 31], [66, 26]].map(([x, y], i) => (
+          <ellipse key={i} cx={x} cy={y} rx="5" ry="2.2" fill="none" stroke="#3f423d" strokeWidth="1.3" />
+        ))}
+      {id === "krange" && <path d="M26 44l16 8v10l-16-8Z" fill="#2c2f2b" />}
+      {id === "kdish" && <path d="M24 40l20 10" stroke="#8e938d" strokeWidth="2" />}
+      {id === "kbase" && <path d="M28 40l12 6M34 50v6" stroke="#b39a62" strokeWidth="1.8" />}
+    </>
+  );
+}
 export function ItemGlyph({
   id,
   color = "#b89c75",
@@ -207,6 +359,8 @@ export function ItemGlyph({
             </>
           )}
         </>
+      ) : KITCHEN_IDS.has(id) ? (
+        <KitchenGlyph id={id} />
       ) : id === STAIR_ID ? (
         <>
           <path
@@ -1077,7 +1231,15 @@ export default function Plan(p: Props) {
                 strokeWidth=".025"
                 strokeDasharray={warning ? ".08 .04" : undefined}
               />
-              {id === STAIR_ID ? (
+              {KITCHEN_IDS.has(id) ? (
+                <KitchenSymbol
+                  id={id}
+                  w={s.width}
+                  d={s.depth}
+                  color={c?.color ?? "#e4dccb"}
+                  stroke={stroke}
+                />
+              ) : id === STAIR_ID ? (
                 <>
                   <rect
                     x={-s.width / 2}

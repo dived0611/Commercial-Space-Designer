@@ -496,6 +496,13 @@ export function furnitureSize(f: Furniture) {
     height: f.height ?? c?.height ?? 1,
   };
 }
+/** Vertical extent of an item: wall-hung items start above the floor. */
+export function furnitureSpan(f: Furniture) {
+  const c = allCatalog().find((c) => c.id === f.catalogId),
+    { height } = furnitureSize(f),
+    bottom = c && "mount" in c && c.mount ? (c.mount * height) / c.height : 0;
+  return { bottom, top: height };
+}
 export function footprint(f: Furniture, pad = 0): Vec2[] {
   const { width, depth } = furnitureSize(f),
     a = (f.rotation * Math.PI) / 180,
@@ -585,7 +592,11 @@ export function collisionWarnings(d: Design): Warning[] {
     }
     for (let j = i + 1; j < fs.length; j++) {
       const g = fs[j],
-        n = overlapDepth(poly, footprint(g));
+        a = furnitureSpan(f),
+        b = furnitureSpan(g);
+      // A wall cabinet above a counter is not a clash: heights must overlap.
+      if (a.top <= b.bottom + 0.005 || b.top <= a.bottom + 0.005) continue;
+      const n = overlapDepth(poly, footprint(g));
       if (n >= -0.005)
         out.push({
           ids: [f.id, g.id],
@@ -1097,7 +1108,12 @@ export function canOccupy(d: Design, p: Vec2, radius = 0.18) {
   for (const f of d.furniture) {
     const s = furnitureSize(f);
     // Staircases are walkable; canWalk limits where you can get on/off.
-    if (s.height < 0.06 || f.catalogId === STAIR_ID) continue;
+    if (
+      s.height < 0.06 ||
+      f.catalogId === STAIR_ID ||
+      furnitureSpan(f).bottom > 2 // hung above head height
+    )
+      continue;
     const a = (-f.rotation * Math.PI) / 180,
       dx = p.x - f.x,
       dy = p.y - f.y,

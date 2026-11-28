@@ -8,6 +8,9 @@ export type CatalogItem = {
   price: number;
   color: string;
   description: string;
+  /** Wall-hung items: height of the underside above the floor (m), at the
+   * catalog height; it scales with the item's height. Absent = on the floor. */
+  mount?: number;
 };
 export const CATALOG: CatalogItem[] = [
   {
@@ -201,6 +204,104 @@ export const CATALOG: CatalogItem[] = [
   },
 ];
 export const STAIR_ID = "stair";
+
+// Kitchen: fronts face +z (the plan's "down" at rotation 0); worktops at 0.9 m
+// so base units, sink, range and dishwasher line up in a run.
+CATALOG.push(
+  {
+    id: "kbase",
+    name: "Base cabinet",
+    category: "Kitchen",
+    width: 0.6,
+    depth: 0.6,
+    height: 0.9,
+    price: 42000,
+    color: "#e4dccb",
+    description: "Drawer over door / quartz worktop",
+  },
+  {
+    id: "kwall",
+    name: "Wall cabinet",
+    category: "Kitchen",
+    width: 0.8,
+    depth: 0.35,
+    height: 2.2,
+    mount: 1.45,
+    price: 36000,
+    color: "#e4dccb",
+    description: "Two doors / hung 1.45 m above the floor",
+  },
+  {
+    id: "ksink",
+    name: "Sink unit",
+    category: "Kitchen",
+    width: 1.0,
+    depth: 0.6,
+    height: 0.9,
+    price: 98000,
+    color: "#e4dccb",
+    description: "Undermount steel basin / brass tap",
+  },
+  {
+    id: "krange",
+    name: "Range cooker",
+    category: "Kitchen",
+    width: 0.6,
+    depth: 0.6,
+    height: 0.9,
+    price: 145000,
+    color: "#c8cbc5",
+    description: "Four-burner glass hob / fan oven",
+  },
+  {
+    id: "kfridge",
+    name: "Tall fridge freezer",
+    category: "Kitchen",
+    width: 0.7,
+    depth: 0.7,
+    height: 2.0,
+    price: 189000,
+    color: "#c8cbc5",
+    description: "Brushed steel / bottom freezer",
+  },
+  {
+    id: "kdish",
+    name: "Dishwasher",
+    category: "Kitchen",
+    width: 0.6,
+    depth: 0.6,
+    height: 0.9,
+    price: 89000,
+    color: "#c8cbc5",
+    description: "Under-counter / steel front",
+  },
+  {
+    id: "khood",
+    name: "Cooker hood",
+    category: "Kitchen",
+    width: 0.6,
+    depth: 0.5,
+    height: 2.4,
+    mount: 1.6,
+    price: 69000,
+    color: "#c8cbc5",
+    description: "Chimney hood / hung over the range",
+  },
+  {
+    id: "kisland",
+    name: "Kitchen island",
+    category: "Kitchen",
+    width: 1.8,
+    depth: 0.9,
+    height: 0.92,
+    price: 245000,
+    color: "#b9976d",
+    description: "Oak base / quartz top / seating overhang",
+  },
+);
+export const KITCHEN_IDS = new Set(
+  CATALOG.filter((c) => c.category === "Kitchen").map((c) => c.id),
+);
 export type CustomCatalogItem = CatalogItem & { glbDataUrl: string };
 
 export type CustomMaterial = {
