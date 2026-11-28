@@ -65,6 +65,7 @@ import { ROOM_TYPES, roomType, type RoomType } from "./roomTypes";
 import {
   DOOR_STYLES,
   GROUND,
+  WINDOW_STYLES,
   addLevel,
   checked,
   clone,
@@ -89,6 +90,7 @@ import {
   levelView,
   roomFloorMaterial,
   slideOpen,
+  windowStyle,
   withLevel,
   uid,
   updateWallLength,
@@ -2087,6 +2089,39 @@ export default function App() {
                   />
                 </div>
                 {selectedOpening.type === "window" ? (
+                  <>
+                  <div className="door-styles" role="group" aria-label="Window style">
+                    {WINDOW_STYLES.map((s) => (
+                      <button
+                        key={s}
+                        data-testid={`window-style-${s}`}
+                        className={windowStyle(selectedOpening) === s ? "active" : ""}
+                        onClick={() =>
+                          edit((d) => {
+                            const o = d.openings.find((o) => o.id === selectedOpening.id)!;
+                            if (s === "standard") delete o.style;
+                            else o.style = s;
+                          })
+                        }
+                      >
+                        {{ standard: "Standard", picture: "Picture", grid: "Grid", round: "Round" }[s]}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    className="outline-button full"
+                    data-testid="floor-to-ceiling"
+                    onClick={() =>
+                      edit((d) => {
+                        const o = d.openings.find((o) => o.id === selectedOpening.id)!,
+                          host = d.walls.find((w) => w.id === o.wallId)!;
+                        o.sill = 0;
+                        o.height = Math.max(0.3, Math.round((host.height - 0.2) * 100) / 100);
+                      })
+                    }
+                  >
+                    Floor-to-ceiling
+                  </button>
                   <NumberField
                     label="Sill elevation"
                     value={selectedOpening.sill}
@@ -2099,6 +2134,7 @@ export default function App() {
                       )
                     }
                   />
+                  </>
                 ) : (
                   <>
                     <div className="door-styles" role="group" aria-label="Door style">

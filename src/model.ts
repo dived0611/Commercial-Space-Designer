@@ -33,11 +33,17 @@ export type Opening = {
   sill: number;
   /** Door: swing in degrees. Sliding door: how far it is open (90 = fully). */
   angle: number;
-  /** Door style; absent = "single" (older files). Ignored for windows. */
-  style?: DoorStyle;
+  /** Door or window style; absent = "single" door / "standard" window. */
+  style?: DoorStyle | WindowStyle;
 };
 export type DoorStyle = "single" | "double" | "glass" | "sliding";
 export const DOOR_STYLES: DoorStyle[] = ["single", "double", "glass", "sliding"];
+export type WindowStyle = "standard" | "picture" | "grid" | "round";
+export const WINDOW_STYLES: WindowStyle[] = ["standard", "picture", "grid", "round"];
+export const windowStyle = (o: Opening): WindowStyle =>
+  o.type === "window" && WINDOW_STYLES.includes(o.style as WindowStyle)
+    ? (o.style as WindowStyle)
+    : "standard";
 export type Furniture = Vec2 & {
   id: string;
   catalogId: string;
@@ -582,7 +588,8 @@ export function openingPose(d: Design, o: Opening) {
  * In a door's local frame x runs along the wall from the opening's start and
  * y points to the side the door swings into. These helpers describe every
  * style once for the plan, 3D, clearance checks and walking. */
-export const doorStyle = (o: Opening): DoorStyle => o.style ?? "single";
+export const doorStyle = (o: Opening): DoorStyle =>
+  DOOR_STYLES.includes(o.style as DoorStyle) ? (o.style as DoorStyle) : "single";
 /** Sliding door: open fraction 0..1 (angle 90 = fully open). */
 export const slideOpen = (o: Opening) => Math.min(1, Math.max(0, o.angle / 90));
 /** Swinging leaves as hinge -> tip segments (none for a sliding door). */
@@ -870,7 +877,10 @@ export function validateDesign(d: Design): string[] {
       o.angle < 0 ||
       o.angle > 110 ||
       (o.type === "door" && o.sill !== 0) ||
-      (o.style !== undefined && !DOOR_STYLES.includes(o.style))
+      (o.style !== undefined &&
+        !(o.type === "door"
+          ? DOOR_STYLES.includes(o.style as DoorStyle)
+          : WINDOW_STYLES.includes(o.style as WindowStyle)))
     )
       errors.push(
         "Opening does not fit its host. Keep 0.05 m at each end, valid elevation, and a 0-110 degree door angle. Move or resize the opening first.",

@@ -15,6 +15,7 @@ import {
   FLOOR_SLAB,
   doorStyle,
   slideOpen,
+  windowStyle,
   stairAt,
   stairOpenings,
   furnitureSize,
@@ -1158,33 +1159,55 @@ export default function Scene3D(props: Props) {
             box(g, o.width + 0.08, 0.055, 0.065, o.width / 2, o.height, 0, oak);
           }
         } else if (!cut) {
-          for (const x of [0, o.width / 2, o.width])
-            box(
-              g,
-              0.04,
-              o.height,
-              0.08,
-              x,
-              o.sill + o.height / 2,
-              0,
-              mat("#e6e1d4"),
-            );
-          for (const y of [o.sill, o.sill + o.height])
-            box(g, o.width + 0.06, 0.055, 0.12, o.width / 2, y, 0, stone);
-          const glass = mat("#afc6c0", 0.15, 0.05);
+          const style = windowStyle(o),
+            frame = mat("#e6e1d4"),
+            glass = mat("#afc6c0", 0.15, 0.05),
+            cy = o.sill + o.height / 2;
           glass.transparent = true;
           glass.opacity = 0.26;
           glass.depthWrite = false;
-          box(
-            g,
-            o.width,
-            0.0 + o.height,
-            0.014,
-            o.width / 2,
-            o.sill + o.height / 2,
-            0,
-            glass,
-          );
+          if (style === "round") {
+            // The wall hole is rectangular: fill its corners with wall and
+            // set a round frame and pane in the middle.
+            const r = Math.min(o.width, o.height) / 2 - 0.03,
+              shape = new THREE.Shape();
+            shape.moveTo(0, o.sill);
+            shape.lineTo(o.width, o.sill);
+            shape.lineTo(o.width, o.sill + o.height);
+            shape.lineTo(0, o.sill + o.height);
+            shape.closePath();
+            shape.holes.push(new THREE.Path().absarc(o.width / 2, cy, r, 0, Math.PI * 2, true));
+            const infill = new THREE.Mesh(
+              temporary(new THREE.ExtrudeGeometry(shape, { depth: w.thickness, bevelEnabled: false, curveSegments: 32 })),
+              surface(w.material),
+            );
+            infill.position.z = -w.thickness / 2;
+            infill.castShadow = infill.receiveShadow = true;
+            g.add(infill);
+            const ring = new THREE.Mesh(
+              temporary(new THREE.TorusGeometry(r, 0.03, 8, 40)),
+              frame,
+            );
+            ring.position.set(o.width / 2, cy, 0);
+            g.add(ring);
+            const pane = cyl(g, r, r, 0.014, o.width / 2, cy, 0, glass);
+            pane.rotation.x = Math.PI / 2;
+          } else {
+            const posts =
+              style === "picture"
+                ? [0, o.width]
+                : style === "grid"
+                  ? [0, o.width / 3, (2 * o.width) / 3, o.width]
+                  : [0, o.width / 2, o.width];
+            for (const x of posts)
+              box(g, x === 0 || x === o.width ? 0.04 : style === "grid" ? 0.025 : 0.04, o.height, style === "picture" ? 0.06 : 0.08, x, cy, 0, frame);
+            if (style === "grid")
+              for (const y of [o.sill + o.height / 3, o.sill + (2 * o.height) / 3])
+                box(g, o.width, 0.025, 0.06, o.width / 2, y, 0, frame);
+            box(g, o.width, o.height, 0.014, o.width / 2, cy, 0, glass);
+          }
+          for (const y of [o.sill, o.sill + o.height])
+            box(g, o.width + 0.06, 0.055, 0.12, o.width / 2, y, 0, stone);
         }
         g.traverse((obj) => (obj.userData.entityId = o.id));
         content.add(g);
