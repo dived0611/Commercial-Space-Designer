@@ -408,6 +408,22 @@ CATALOG.push(
   garden("gardenBench", "Garden bench", [1.5, 0.6, 0.85], 34000, "#b9976d", "Teak slats / cast legs"),
   garden("umbrellaTable", "Table with umbrella", [1.0, 1.0, 2.5], 56000, "#e3d7bc", "Round teak table / 2.6 m parasol"),
 );
+// Office: desks and chairs face +z (the user sits on the +z side).
+const office = (id: string, name: string, [width, depth, height]: [number, number, number], price: number, color: string, description: string, extra: Partial<CatalogItem> = {}): CatalogItem => ({
+  id, name, category: "Office", width, depth, height, price, color, description, ...extra,
+});
+CATALOG.push(
+  office("officeDesk", "Office desk", [1.6, 0.8, 1.2], 72000, "#e9e6dc", "Drawer pedestal / 27-inch monitor"),
+  office("benchDesk", "Double bench desk", [1.6, 1.6, 1.2], 138000, "#e9e6dc", "Two facing workplaces / screen divider"),
+  office("meetingTable", "Meeting table", [2.4, 1.1, 0.75], 119000, "#b9976d", "Seats 6-8 / cable box"),
+  office("officeChair", "Office chair", [0.65, 0.65, 1.05], 39000, "#3e4239", "Mesh back / armrests / swivel"),
+  office("fileCabinet", "Filing cabinet", [0.45, 0.6, 1.3], 29000, "#cfd2cc", "Four drawers / steel"),
+  office("storageCabinet", "Storage cabinet", [1.0, 0.45, 2.0], 54000, "#e9e6dc", "Two doors / adjustable shelves"),
+  office("whiteboard", "Whiteboard", [1.8, 0.05, 2.1], 21000, "#f7f7f4", "Magnetic / pen tray", { mount: 0.9, wall: true }),
+);
+export const OFFICE_IDS = new Set(
+  CATALOG.filter((c) => c.category === "Office").map((c) => c.id),
+);
 export const GARDEN_IDS = new Set(
   CATALOG.filter((c) => c.category === "Garden").map((c) => c.id),
 );

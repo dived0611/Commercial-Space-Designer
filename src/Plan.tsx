@@ -10,6 +10,7 @@ import {
   LIVING_IDS,
   WALL_DECOR_IDS,
   GARDEN_IDS,
+  OFFICE_IDS,
 } from "./catalog";
 import { isStair, stairKind, stairPath, stairSteps, type StairKind } from "./stairs";
 
@@ -350,6 +351,95 @@ function KitchenSymbol({
       )}
     </>
   );
+}
+/** Plan symbol of an office item (the user sits on the +y side). */
+function OfficeSymbol({ id, w, d, stroke }: { id: string; w: number; d: number; stroke: string }) {
+  const line = "#8f8672";
+  if (id === "officeChair")
+    return (
+      <>
+        <circle r={w / 2 - 0.02} fill="#3e4239" fillOpacity=".35" stroke={stroke} strokeWidth=".024" />
+        <rect x={-w / 2 + 0.08} y={-d / 2 + 0.04} width={w - 0.16} height=".08" rx=".03" fill="#2c2f2b" />
+      </>
+    );
+  if (id === "meetingTable")
+    return <rect x={-w / 2} y={-d / 2} width={w} height={d} rx=".2" fill="#c9a77b" fillOpacity=".55" stroke={stroke} strokeWidth=".024" />;
+  const base = (fill: string) => <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} fillOpacity=".6" stroke={stroke} strokeWidth=".024" />;
+  if (id === "officeDesk" || id === "benchDesk") {
+    // Monitors: one at the back of a desk; a bench desk's two sit either
+    // side of the central divider, facing the two users at the outer edges.
+    const screens = id === "benchDesk" ? [-0.2, 0.2] : [-d / 2 + 0.25];
+    return (
+      <>
+        {base("#ecebe6")}
+        {id === "benchDesk" && <path d={`M${-w / 2} 0 H${w / 2}`} stroke="#8e9c78" strokeWidth=".03" />}
+        {screens.map((y, i) => (
+          <rect key={i} x="-.31" y={y - 0.02} width=".62" height=".04" fill="#2a2d2b" />
+        ))}
+      </>
+    );
+  }
+  if (id === "whiteboard") return <rect x={-w / 2} y={-d / 2} width={w} height={d} fill="#f7f7f4" stroke={line} strokeWidth=".016" />;
+  return (
+    <>
+      {base(id === "fileCabinet" ? "#cfd2cc" : "#ecebe6")}
+      <path d={`M${-w / 2 + 0.03} ${d / 2 - 0.05} H${w / 2 - 0.03}`} stroke={line} strokeWidth=".012" />
+    </>
+  );
+}
+/** Catalog card picture of an office item. */
+function OfficeGlyph({ id }: { id: string }) {
+  const edge = "#7d7f74",
+    iso = (fill: string, d: string) => <path d={d} fill={fill} stroke={edge} strokeWidth="1.2" />;
+  switch (id) {
+    case "officeChair":
+      return (
+        <>
+          <path d="M50 52v10M38 66l12-4 12 4M44 70l6-8 6 8" stroke="#3e4239" strokeWidth="2" fill="none" />
+          {iso("#3e4239", "m32 46 18-8 18 8-18 8Z")}
+          {iso("#2c2f2b", "M36 12h28v28H36Z")}
+          <path d="M30 44v-8h6M70 44v-8h-6" stroke="#3e4239" strokeWidth="2" fill="none" />
+        </>
+      );
+    case "meetingTable":
+      return (
+        <>
+          <ellipse cx="50" cy="36" rx="40" ry="14" fill="#c9a77b" stroke={edge} strokeWidth="1.2" />
+          <path d="M30 44v20M70 44v20" stroke="#3e4239" strokeWidth="3" />
+        </>
+      );
+    case "fileCabinet":
+      return (
+        <>
+          {iso("#cfd2cc", "m36 10 20-6 14 6v56L50 72 36 66Z")}
+          <path d="m36 24 14 6M36 38l14 6M36 52l14 6M50 16v56" fill="none" stroke={edge} />
+        </>
+      );
+    case "storageCabinet":
+      return (
+        <>
+          {iso("#ecebe6", "m28 6 26-6 20 8v58L50 72 28 64Z")}
+          <path d="m28 6 22 10 24-8M50 16v56M39 11v56" fill="none" stroke={edge} />
+        </>
+      );
+    case "whiteboard":
+      return (
+        <>
+          <path d="M12 10h76v46H12Z" fill="#f7f7f4" stroke="#9aa09a" strokeWidth="2" />
+          <path d="M22 22h20M22 30h30M58 24l14 14" stroke="#2f7fa8" strokeWidth="2" />
+          <path d="M38 56h24v4H38Z" fill="#9aa09a" />
+        </>
+      );
+    default: // desks
+      return (
+        <>
+          {iso("#ecebe6", "m10 38 46-16 32 12-46 16Z")}
+          <path d="M14 40v24M42 50v20M84 36v22" stroke="#3e4239" strokeWidth="2.2" />
+          {iso("#2a2d2b", "m40 30 0-16 22-8 0 16Z")}
+          {id === "benchDesk" && iso("#8e9c78", "m22 34 46-16v8l-46 16Z")}
+        </>
+      );
+  }
 }
 /** Plan symbol of a garden item. */
 function GardenSymbol({ id, w, d, stroke }: { id: string; w: number; d: number; stroke: string }) {
@@ -1121,6 +1211,8 @@ export function ItemGlyph({
             </>
           )}
         </>
+      ) : OFFICE_IDS.has(id) ? (
+        <OfficeGlyph id={id} />
       ) : GARDEN_IDS.has(id) ? (
         <GardenGlyph id={id} />
       ) : WALL_DECOR_IDS.has(id) ? (
@@ -1997,7 +2089,9 @@ export default function Plan(p: Props) {
                 strokeWidth=".025"
                 strokeDasharray={warning ? ".08 .04" : undefined}
               />
-              {GARDEN_IDS.has(id) ? (
+              {OFFICE_IDS.has(id) ? (
+                <OfficeSymbol id={id} w={s.width} d={s.depth} stroke={stroke} />
+              ) : GARDEN_IDS.has(id) ? (
                 <GardenSymbol id={id} w={s.width} d={s.depth} stroke={stroke} />
               ) : WALL_DECOR_IDS.has(id) ? (
                 <WallDecorSymbol id={id} w={s.width} d={s.depth} stroke={stroke} />

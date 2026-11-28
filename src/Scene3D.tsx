@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import polygonClipping from "polygon-clipping";
-import { BED_BATH_IDS, CATALOG, GARDEN_IDS, KITCHEN_IDS, LIVING_IDS, MATERIALS, WALL_DECOR_IDS } from "./catalog";
+import { BED_BATH_IDS, CATALOG, GARDEN_IDS, KITCHEN_IDS, LIVING_IDS, MATERIALS, OFFICE_IDS, WALL_DECOR_IDS } from "./catalog";
 import { isStair, stairKind, stairSteps } from "./stairs";
 import {
   canOccupy,
@@ -505,6 +505,79 @@ export default function Scene3D(props: Props) {
         for (let x = -w / 2; x <= w / 2; x += 0.115)
           box(g, 0.045, h, 0.09, x, h / 2, 0, oak);
         box(g, w + 0.1, 0.06, 0.36, 0, 0.03, 0, dark);
+      } else if (OFFICE_IDS.has(id)) {
+        const white = mat("#ecebe6", 0.55),
+          steel = mat("#cfd2cc", 0.35, 0.5),
+          screenMat = mat("#15181a", 0.2, 0.3);
+        /** Desk top at 0.74 with a monitor facing the user at +z side. */
+        const workplace = (zSign: 1 | -1, cx = 0, dw = w, dd = d) => {
+          box(g, dw, 0.03, dd, cx, 0.725, 0, white, 0.005);
+          for (const x of [-1, 1]) box(g, 0.04, 0.71, dd - 0.1, cx + x * (dw / 2 - 0.05), 0.355, 0, dark);
+          // Drawer pedestal on the right of the user.
+          box(g, 0.4, 0.6, 0.5, cx + zSign * (dw / 2 - 0.3), 0.32, zSign * (dd / 2 - 0.3), steel, 0.01);
+          box(g, 0.24, 0.015, 0.2, cx, 0.75, -zSign * (dd / 2 - 0.22), dark); // monitor foot
+          box(g, 0.04, 0.3, 0.04, cx, 0.9, -zSign * (dd / 2 - 0.24), dark);
+          const scr = box(g, 0.62, 0.37, 0.03, cx, 1.1, -zSign * (dd / 2 - 0.25), dark);
+          scr.rotation.y = zSign > 0 ? 0 : Math.PI;
+          box(g, 0.6, 0.35, 0.004, cx, 1.1, -zSign * (dd / 2 - 0.25) + zSign * 0.017, screenMat);
+          box(g, 0.44, 0.015, 0.15, cx, 0.75, zSign * 0.05, mat("#d7dad6", 0.4)); // keyboard
+        };
+        if (id === "officeDesk") workplace(1);
+        else if (id === "benchDesk") {
+          // Two workplaces back to back with a divider down the middle.
+          for (const z of [1, -1] as const) {
+            const sub = new THREE.Group();
+            sub.position.z = (z * d) / 4;
+            box(sub, w, 0.03, d / 2, 0, 0.725, 0, white, 0.005);
+            box(sub, 0.4, 0.6, 0.45, w / 2 - 0.3, 0.32, z * (d / 4 - 0.25), steel, 0.01);
+            box(sub, 0.04, 0.3, 0.04, 0, 0.9, -z * (d / 4 - 0.2), dark);
+            box(sub, 0.62, 0.37, 0.03, 0, 1.1, -z * (d / 4 - 0.2), dark);
+            box(sub, 0.6, 0.35, 0.004, 0, 1.1, -z * (d / 4 - 0.2) + z * 0.017, screenMat);
+            box(sub, 0.44, 0.015, 0.15, 0, 0.75, z * 0.05, mat("#d7dad6", 0.4));
+            g.add(sub);
+          }
+          for (const x of [-1, 1]) box(g, 0.05, 0.71, d - 0.1, x * (w / 2 - 0.05), 0.355, 0, dark);
+          box(g, w, 0.45, 0.03, 0, 0.965, 0, mat("#8e9c78", 0.95)); // fabric divider
+        } else if (id === "meetingTable") {
+          box(g, w, 0.04, d, 0, h - 0.02, 0, oak, 0.2);
+          for (const x of [-1, 1]) {
+            box(g, 0.08, h - 0.04, d * 0.5, x * (w / 2 - 0.45), (h - 0.04) / 2, 0, dark);
+            box(g, 0.6, 0.04, d * 0.6, x * (w / 2 - 0.45), 0.02, 0, dark);
+          }
+          box(g, 0.3, 0.01, 0.12, 0, h + 0.005, 0, dark); // cable box
+        } else if (id === "officeChair") {
+          for (let i = 0; i < 5; i++) {
+            const a = (i / 5) * Math.PI * 2;
+            box(g, 0.03, 0.03, w / 2 - 0.02, Math.sin(a) * (w / 4), 0.06, Math.cos(a) * (w / 4), dark).rotation.y = a;
+            ball(g, 0.025, Math.sin(a) * (w / 2 - 0.04), 0.025, Math.cos(a) * (w / 2 - 0.04), dark);
+          }
+          cyl(g, 0.025, 0.025, 0.36, 0, 0.25, 0, steel);
+          box(g, w - 0.14, 0.08, d - 0.14, 0, 0.48, 0.02, m, 0.035);
+          box(g, w - 0.16, h - 0.62, 0.04, 0, (h + 0.62) / 2, -d / 2 + 0.1, mat("#2c2f2b", 0.9), 0.02); // mesh back
+          for (const x of [-1, 1]) {
+            box(g, 0.03, 0.2, 0.03, x * (w / 2 - 0.08), 0.6, 0, dark);
+            box(g, 0.06, 0.025, 0.24, x * (w / 2 - 0.08), 0.71, 0.02, dark, 0.01);
+          }
+        } else if (id === "fileCabinet") {
+          box(g, w, h, d, 0, h / 2, 0, steel, 0.01);
+          for (let i = 0; i < 4; i++) {
+            const y = 0.04 + (h - 0.08) * ((i + 0.5) / 4);
+            box(g, w - 0.03, (h - 0.08) / 4 - 0.02, 0.01, 0, y, d / 2 + 0.002, mat("#d9dcd6", 0.35, 0.5));
+            box(g, 0.12, 0.02, 0.02, 0, y + 0.08, d / 2 + 0.015, dark);
+          }
+        } else if (id === "storageCabinet") {
+          box(g, w, h, d, 0, h / 2, 0, white, 0.01);
+          box(g, 0.004, h - 0.04, 0.01, 0, h / 2, d / 2 + 0.002, dark);
+          for (const x of [-1, 1]) box(g, 0.02, 0.25, 0.025, x * 0.05, h / 2, d / 2 + 0.014, dark);
+        } else if (id === "whiteboard") {
+          const bottom = c.mount!,
+            bh = h - bottom;
+          box(g, w, bh, d, 0, bottom + bh / 2, 0, mat("#cfd2cc", 0.35, 0.5));
+          box(g, w - 0.04, bh - 0.04, 0.006, 0, bottom + bh / 2, d / 2, mat("#fbfbf8", 0.25));
+          box(g, w * 0.4, 0.025, 0.06, 0, bottom + 0.02, d / 2 + 0.03, mat("#cfd2cc", 0.35, 0.5)); // pen tray
+          for (const [x, y, col] of [[-0.5, 0.6, "#2f7fa8"], [-0.2, 0.45, "#b5562f"], [0.3, 0.7, "#3e4239"]] as const)
+            box(g, 0.32, 0.012, 0.002, x, bottom + y, d / 2 + 0.004, mat(col, 0.6));
+        }
       } else if (GARDEN_IDS.has(id)) {
         const leaf = (shade: string) => mat(shade, 0.9),
           teak = mat("#a98457", 0.8),
