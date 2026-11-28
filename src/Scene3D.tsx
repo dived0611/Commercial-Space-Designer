@@ -34,7 +34,12 @@ export interface SceneAPI {
   ) => { wall: boolean; entityId: string | null; distance: number }[];
 }
 type Props = {
+  /** The floor being edited (a single-floor view). */
   design: Design;
+  /** Height of that floor above ground, in meters. */
+  elevation?: number;
+  /** Floors below it, drawn for context but not pickable or walkable. */
+  below?: { design: Design; elevation: number }[];
   selectedIds: string[];
   onSelect: (id: string, additive?: boolean) => void;
   mode: "orbit" | "walk";
@@ -541,6 +546,9 @@ export default function Scene3D(props: Props) {
     scene.add(ground);
     let content = new THREE.Group();
     scene.add(content);
+    let context = new THREE.Group(); // floors below the edited one
+    scene.add(context);
+    const elevation = () => current.current.elevation ?? 0;
     let outlines = new THREE.Group();
     scene.add(outlines);
     const customLoaded = new Map<string, THREE.Group>();
@@ -613,10 +621,28 @@ export default function Scene3D(props: Props) {
       scene.remove(content);
       disposeGroup(content);
       content = new THREE.Group();
+      content.position.y = elevation();
       scene.add(content);
+      scene.remove(context);
+      disposeGroup(context);
+      context = new THREE.Group();
+      scene.add(context);
       renderer.toneMappingExposure = d.lighting.exposure;
       hemi.intensity = 0.9 + d.lighting.daylight * 1.1;
       sun.intensity = d.lighting.daylight * 3.1;
+      buildLevel(d, content, isWalk);
+      for (const b of current.current.below ?? []) {
+        const g = new THREE.Group();
+        g.position.y = b.elevation;
+        buildLevel(b.design, g, isWalk);
+        context.add(g);
+      }
+      renderer.shadowMap.needsUpdate = true;
+      select();
+      editMs = performance.now() - start;
+    }
+    /** Build one floor's meshes into `content` at local height 0. */
+    function buildLevel(d: Design, content: THREE.Group, isWalk: boolean) {
       for (const r of detectRooms(d)) {
         const shape = new THREE.Shape(
           r.points.map((p) => new THREE.Vector2(p.x, -p.y)),
@@ -854,9 +880,6 @@ export default function Scene3D(props: Props) {
         g.traverse((o) => (o.userData.entityId = l.id));
         content.add(g);
       }
-      renderer.shadowMap.needsUpdate = true;
-      select();
-      editMs = performance.now() - start;
     }
     function select() {
       scene.remove(outlines);
@@ -867,6 +890,11 @@ export default function Scene3D(props: Props) {
       });
       outlines = new THREE.Group();
       scene.add(outlines);
+      // BoxHelpers are computed in world space; the hand-built outlines
+      // below are in floor space, so they go in a group raised to the floor.
+      const local = new THREE.Group();
+      local.position.y = elevation();
+      outlines.add(local);
       for (const id of current.current.selectedIds) {
         const object = content.children.find(
           (o) =>
@@ -893,7 +921,7 @@ export default function Scene3D(props: Props) {
             g.position.set(f.x, 0.012, f.y);
             g.rotation.y = (-f.rotation * Math.PI) / 180;
             g.add(box);
-            outlines.add(g);
+            local.add(g);
           }
           if (w) {
             const [a, b] = wallPoints(d, w);
@@ -909,7 +937,7 @@ export default function Scene3D(props: Props) {
               }),
             );
             line.renderOrder = 999;
-            outlines.add(line);
+            local.add(line);
           }
         }
       }
@@ -930,15 +958,16 @@ export default function Scene3D(props: Props) {
         cx = (minX + maxX) / 2,
         cy = (minY + maxY) / 2,
         s = Math.max(maxX - minX, maxY - minY, 6);
-      controls.target.set(cx, 0.65, cy);
-      camera.position.set(cx + s * 0.9, s * 1.04, cy + s * 1.16);
+      const z = elevation();
+      controls.target.set(cx, z + 0.65, cy);
+      camera.position.set(cx + s * 0.9, z + s * 1.04, cy + s * 1.16);
       camera.lookAt(controls.target);
       camera.updateMatrixWorld();
       for (let i = 0; i < 3; i++) {
         const points = vs
           .flatMap((v) => [
-            new THREE.Vector3(v.x, 0, v.y),
-            new THREE.Vector3(v.x, 3, v.y),
+            new THREE.Vector3(v.x, z, v.y),
+            new THREE.Vector3(v.x, z + 3, v.y),
           ])
           .map((v) => v.project(camera));
         const scale = Math.max(
@@ -971,7 +1000,7 @@ export default function Scene3D(props: Props) {
         return p;
       });
       const p = candidates.find((p) => canOccupy(d, p)) || { x: -1, y: -1 };
-      camera.position.set(p.x, 1.65, p.y);
+      camera.position.set(p.x, elevation() + 1.65, p.y);
       walkYaw = 0;
       walkPitch = 0;
       camera.rotation.order = "YXZ";
@@ -1179,7 +1208,7 @@ export default function Scene3D(props: Props) {
         if (canWalk(d, p, { x: p.x + dx, y: p.y })) camera.position.x += dx;
         const q = { x: camera.position.x, y: camera.position.z };
         if (canWalk(d, q, { x: q.x, y: q.y + dz })) camera.position.z += dz;
-        camera.position.y = 1.65;
+        camera.position.y = elevation() + 1.65;
       } else controls.update();
       renderer.render(scene, camera);
     };
@@ -1216,7 +1245,7 @@ export default function Scene3D(props: Props) {
   }, []);
   useEffect(() => {
     engine.current?.rebuild();
-  }, [props.design]);
+  }, [props.design, props.elevation, props.below]);
   useEffect(() => {
     engine.current?.rebuild();
   }, [props.customItems]);

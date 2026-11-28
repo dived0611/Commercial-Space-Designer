@@ -29,6 +29,7 @@ For a production bundle: `npm run build`. Serve it with `npm run preview`, also 
 - The camera button saves the actual view in the current alternative. **Present** removes studio chrome; saved views and current-scene PNG capture remain available.
 - The alternative **+** duplicates the entire current design. **Compare** shows measured plans, quantities, complete costs, and deltas against the first alternative. Alternative names are editable there.
 - **Plan image underlay** (image icon in the toolbar): upload a PNG/JPG/WEBP of an existing plan. Click **Set scale**, click both ends of a dimension you know on the image, and type its real length; the first click stays fixed. **Move** drags the image to line it up, then drag walls over it with **Draw wall**. Opacity, hide, lock, replace, and remove are in the same panel.
+- **Floors:** the floor bar in the toolbar (**Ground**, **Floor 1**, ...) switches the floor you edit. **+** adds a floor on top; double-click a floor to rename it; the trash icon deletes the current upper floor (undoable). The floor below is drawn faded in the plan and its corners are snap targets, and an empty floor offers **Copy walls from** the floor below. In 3D, floors below are stacked under the edited one and floors above are hidden. Each floor sits on the tallest walls of the floor below. Walkthrough walks the edited floor; there are no stairs yet.
 - Autosave persists the current project to this browser's local storage. **Export > Editable project** is the portable backup. Starting a new example is undoable, but export first for a permanent archive.
 
 ## Controls
@@ -94,7 +95,7 @@ Drawing snaps to existing endpoints, host-wall junctions, a 0.1 m grid, and near
 
 Both longitudinal centerline allowance faces of each unique wall are costed once, including exterior walls. Shared walls are entities, not duplicated per room. No wall end caps, reveals, or junction-thickness corrections are added to the estimate; geometric union is used for rendering, but the cost convention remains the two centerline allowance faces. This is stated in the UI, CSV, and here so totals are reproducible, not an assertion that the allowance equals every exposed mesh triangle's area.
 
-Money is stored in integer **cents**. Geometry keeps full precision. Multiply the full category area by its integer-cent rate, then round that category once to the nearest cent, half-up (`Math.round` for these nonnegative amounts). Furniture and opening subtotals are integer arithmetic. Add rounded categories to form the total. The displayed/exported grand total includes cents; compact category summaries round to whole dollars for readability.
+Money is stored in integer **cents**. Geometry keeps full precision. Multiply the full category area by its integer-cent rate, then round that category once to the nearest cent, half-up (`Math.round` for these nonnegative amounts). Furniture and opening subtotals are integer arithmetic. Add rounded categories to form the total. With several floors, each floor is costed this way and the floor totals are added; the schedule, budget, compare view and CSV cover all floors. The displayed/exported grand total includes cents; compact category summaries round to whole dollars for readability.
 
 No labor, structural construction, MEP, tax, installation, or pendant-light fixture costs are invented. A catalog floor lamp is a priced furniture item; a placed pendant/point light is a lighting-design source and excluded from this small estimate.
 
@@ -103,7 +104,7 @@ The isolated 4 m x 3 m wall fixture with a 1 m x 2 m door and 1 m x 1 m window i
 ## Persistence And Files
 
 - `Project.version = 1`; a project contains its name, active design ID, and 1-12 independent `Design` documents.
-- Each design contains vertices, walls referencing vertex IDs, openings referencing host wall IDs and offsets, catalog furniture with transforms/dimension/price overrides, lights, room names, optional per-room floor finishes (`roomFloors`, keyed by room ID; older files without it still import), finishes, lighting, rates, and saved camera vectors. See the exported TypeScript types in `src/model.ts`.
+- Each design contains vertices, walls referencing vertex IDs, openings referencing host wall IDs and offsets, catalog furniture with transforms/dimension/price overrides, lights, room names, optional per-room floor finishes (`roomFloors`, keyed by room ID; older files without it still import), optional upper floors (`levels`, each with its own vertices, walls, openings, furniture, lights, room names and room floors; the top-level geometry is the ground floor), finishes, lighting, rates, and saved camera vectors. See the exported TypeScript types in `src/model.ts`.
 - JSON export preserves all these fields and IDs. Import validates the complete project **before** changing history or autosave. Unsupported versions, malformed collections, nonfinite/out-of-range values, bad references, duplicate IDs, invalid materials/prices, impossible opening positions, and crossing/overlapping walls are rejected without replacing current work. Import size limit is 10 MB.
 - SVG is vector geometry with full-precision coordinates, `data-length-m` attributes, room areas to 0.001 m2, door swings, window extents, furniture footprints, and dimension text to 0.001 m. Native page size is **1:10**; its title explicitly states the scale and centerline convention.
 - CSV combines the furniture schedule, finish quantities, opening counts, editable sample rates, subtotals, total, USD currency, and cost/rounding conventions. Dimensions and numeric quantities derive from the same document as the UI.
@@ -113,7 +114,7 @@ The isolated 4 m x 3 m wall fixture with a 1 m x 2 m door and 1 m x 1 m window i
 
 ## Supported Boundaries
 
-- Single level; straight walls; room loops with no crossing edges; arbitrary plan angles; endpoint joins and T-junctions. No curves, stories, structural engineering, or building-code certification.
+- Up to 10 floors per alternative, each a separate plan (no stairs or floor openings yet; floors are not structurally linked); straight walls; room loops with no crossing edges; arbitrary plan angles; endpoint joins and T-junctions. No curves, stairs, structural engineering, or building-code certification.
 - Coordinates must be finite and between -50 and 50 m. Wall-vertex extents must fit a 50 x 50 m plan. Maximum 200 walls, 400 vertices, 500 furniture items, and 40 lights per alternative.
 - Walls: minimum 0.1 m length, thickness 0.06-0.80 m, height 0.30-6 m. Openings: minimum 0.3 m width/height, 0.05 m margin at host ends and between openings, elevation within the host, door angle 0-110 degrees.
 - Furniture: width/depth 0.1-10 m, height 0.005-6 m. Numeric dimensions scale the procedural catalog design. Nonuniform scaling is a design affordance, not a manufacturer-configurable product promise.

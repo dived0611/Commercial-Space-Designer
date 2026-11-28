@@ -3290,3 +3290,50 @@ th:last-child {
   font-weight: 500;
   text-align: right;
 }
+.level-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #e2e7d7;
+  border-radius: 5px;
+  background: #fafcf4;
+}
+.level-bar button {
+  height: 26px;
+  min-width: 26px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 10px;
+  white-space: nowrap;
+  color: #6d7862;
+}
+.level-bar button.active {
+  background: #e8efdc;
+  color: #44523a;
+  font-weight: 600;
+}
+.copy-walls {
+  position: absolute;
+  left: 50%;
+  bottom: 70px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid #c9d8b4;
+  border-radius: 5px;
+  background: #f4f9ea;
+  color: #56693f;
+  font-size: 10px;
+  box-shadow: 0 4px 14px #2e3c1914;
+}
+@media (max-width: 720px) {
+  .level-bar button {
+    padding: 0 5px;
+    font-size: 9px;
+  }
+}

@@ -56,6 +56,8 @@ export type Tool =
   | "calibrate"
   | "underlay";
 type Props = {
+  /** The floor below, drawn faded for alignment; its corners are snap targets. */
+  ghost?: Design;
   underlay: Underlay | null;
   onUnderlayChange: (u: Underlay) => void;
   design: Design;
@@ -320,6 +322,11 @@ export default function Plan(p: Props) {
     if (v) {
       setSnapLabel("Endpoint");
       return { x: v.x, y: v.y };
+    }
+    const below = p.ghost?.vertices.find((v) => distance(v, point) < threshold);
+    if (below) {
+      setSnapLabel("Floor below");
+      return { x: below.x, y: below.y };
     }
     for (const w of p.design.walls) {
       const q = projectPoint(point, ...wallPoints(p.design, w));
@@ -716,6 +723,26 @@ export default function Plan(p: Props) {
             />
           </g>
         ))}
+        {p.ghost && (
+          <g className="plan-ghost" pointerEvents="none" data-testid="plan-ghost">
+            {p.ghost.walls.map((w) => {
+              const [a, b] = wallPoints(p.ghost!, w);
+              return (
+                <line
+                  key={w.id}
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  stroke="#9aa08f"
+                  strokeOpacity=".35"
+                  strokeWidth={w.thickness}
+                  strokeLinecap="square"
+                />
+              );
+            })}
+          </g>
+        )}
         {/* Above the opaque room floors so it stays visible, below walls so
             traced walls read clearly on top of it. */}
         {p.underlay?.visible && (

@@ -30,6 +30,14 @@ npm run verify:browser   # end-to-end Playwright run against a running app (FORM
 - `src/catalog.ts`: built-in catalog/materials and the mutable `CUSTOM_CATALOG` / `CUSTOM_MATERIALS` globals for user uploads. `model.ts` sees custom items through these globals, so App keeps its React state and the globals in sync.
 - `src/underlay.ts`: plan image underlay (type, calibration math, downscale, storage).
 
+### Floors (level views)
+
+A `Design`'s top-level geometry is the **ground floor**; `design.levels` holds the floors above. The app never edits floors directly: `levelView(d, id)` returns a plain single-floor `Design` (that floor's geometry + the shared finishes/rates/lighting/views) and `withLevel(base, id, view)` writes it back. So every single-floor function (`detectRooms`, `checked`, `quantities`, collisions, Plan, Scene3D) works per floor unchanged.
+
+- In App, `design` is the edited floor's view, `base`/`fullDesign` the whole alternative. `change()` writes back with `withLevel`. Use `designQuantities(fullDesign)` (all floors) for totals and `exportCSV`.
+- Views are memoized (`floors` in App); Scene3D rebuilds on identity change, so never pass a freshly built view as a prop.
+- New per-floor data goes in `LevelGeometry` + `geometryOf()`; new shared data stays top-level.
+
 ### Browser-local data that is *not* in the project file
 
 These live in their own localStorage keys so large data URLs do not bloat autosave/history. They are not in JSON export or undo:
@@ -60,6 +68,8 @@ Follow this pattern for new reference or asset data. Only put something in `Desi
 ## Roadmap (agreed next steps)
 
 1. ~~Plan image underlay + scale calibration~~ (done)
+   - ~~Per-room floor finishes and pricing~~ (done)
+   - ~~Multiple floors~~ (done; next: stairs + floor openings, walking between floors)
 2. Persistent dimension annotations and a measure tool on the plan
 3. DXF export (reuse the `exportSVG` geometry)
 4. Elevation/section views derived from `wallLayers`

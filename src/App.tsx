@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -60,10 +60,14 @@ import {
 } from "./catalog";
 import { createExample, createStressDesign } from "./examples";
 import {
+  GROUND,
+  addLevel,
   checked,
   clone,
   collisionWarnings,
+  copyWalls,
   deleteEntities,
+  designQuantities,
   detectRooms,
   duplicateEntities,
   exportCSV,
@@ -74,8 +78,12 @@ import {
   historyRedo,
   historyUndo,
   importProject,
-  quantities,
+  levelElevation,
+  levelIds,
+  levelName,
+  levelView,
   roomFloorMaterial,
+  withLevel,
   uid,
   updateWallLength,
   validateProject,
@@ -212,10 +220,29 @@ export default function App() {
       present: load(),
       future: [],
     })),
-    [preview, setPreview] = useState<Design | null>(null);
+    [preview, setPreview] = useState<Design | null>(null),
+    [levelId, setLevelId] = useState(GROUND);
+  // `base` is the whole alternative (all floors). `design` is the floor being
+  // edited, as a plain single-floor Design; `fullDesign` includes a preview.
   const project = history.present,
-    design =
-      preview || project.designs.find((d) => d.id === project.activeDesignId)!;
+    base = project.designs.find((d) => d.id === project.activeDesignId)!,
+    activeLevel = levelIds(base).includes(levelId) ? levelId : GROUND,
+    levelIndex = levelIds(base).indexOf(activeLevel);
+  // Memoized: the 3D scene rebuilds whenever these object identities change.
+  const floors = useMemo(() => {
+    const ids = levelIds(base);
+    return {
+      view: levelView(base, activeLevel),
+      elevation: levelElevation(base, activeLevel),
+      below: ids.slice(0, levelIndex).map((id) => ({
+        design: levelView(base, id),
+        elevation: levelElevation(base, id),
+      })),
+    };
+  }, [base, activeLevel, levelIndex]);
+  const design = preview || floors.view,
+    fullDesign = preview ? withLevel(base, activeLevel, preview) : base,
+    floorBelow = floors.below.at(-1)?.design;
   const [selected, setSelected] = useState<string[]>([]),
     [tool, setTool] = useState<Tool>("select"),
     [placeId, setPlaceId] = useState("bistro"),
@@ -285,13 +312,13 @@ export default function App() {
     glbInput = useRef<HTMLInputElement>(null),
     textureInput = useRef<HTMLInputElement>(null),
     underlayInput = useRef<HTMLInputElement>(null),
-    stateRef = useRef({ history, design, selected, walk });
-  stateRef.current = { history, design, selected, walk };
+    stateRef = useRef({ history, design, selected, walk, activeLevel });
+  stateRef.current = { history, design, selected, walk, activeLevel };
   const findItem = (id: string) =>
     CATALOG.find((c) => c.id === id) || customCatalog.find((c) => c.id === id);
   const findMaterial = (id: string) =>
     MATERIALS.find((m) => m.id === id) || customMaterials.find((m) => m.id === id);
-  const q = quantities(design),
+  const q = designQuantities(fullDesign),
     warnings = collisionWarnings(design),
     conflicts = warnings.filter((w) => w.kind !== "contact"),
     rooms = detectRooms(design);
@@ -316,13 +343,70 @@ export default function App() {
     try {
       checked(d);
       if (commit) {
-        const p = clone(stateRef.current.history.present);
-        p.designs[p.designs.findIndex((x) => x.id === d.id)] = d;
+        const p = clone(stateRef.current.history.present),
+          i = p.designs.findIndex((x) => x.id === d.id);
+        // Write the edited floor back into its alternative.
+        p.designs[i] = withLevel(p.designs[i], stateRef.current.activeLevel, d);
         commitProject(p);
       } else setPreview(d);
     } catch (e) {
       notify((e as Error).message);
     }
+  }
+  function switchLevel(id: string) {
+    setLevelId(id);
+    setSelected([]);
+    setPreview(null);
+  }
+  function updateBase(fn: (d: Design) => Design) {
+    const p = clone(stateRef.current.history.present),
+      i = p.designs.findIndex((d) => d.id === p.activeDesignId);
+    try {
+      p.designs[i] = fn(p.designs[i]);
+      commitProject(p);
+      return p.designs[i];
+    } catch (e) {
+      notify((e as Error).message);
+      return null;
+    }
+  }
+  function addFloor() {
+    const d = updateBase((d) => addLevel(d));
+    if (!d) return;
+    const id = d.levels!.at(-1)!.id;
+    switchLevel(id);
+    setTool("wall");
+    if (view === "3d") setView("split");
+    notify(
+      `${levelName(d, id)} added. The floor below is shown faded: drag walls over it, or copy its walls.`,
+    );
+  }
+  function removeFloor() {
+    if (activeLevel === GROUND) return;
+    const name = levelName(base, activeLevel),
+      below = levelIds(base)[levelIndex - 1];
+    if (
+      (design.walls.length || design.furniture.length) &&
+      !confirm(`Delete ${name} and everything on it? You can undo this.`)
+    )
+      return;
+    if (
+      updateBase((d) => {
+        const levels = d.levels!.filter((l) => l.id !== activeLevel);
+        if (levels.length) return { ...d, levels };
+        const { levels: _gone, ...rest } = d;
+        return rest;
+      })
+    )
+      switchLevel(below);
+  }
+  function renameFloor(id: string) {
+    const name = prompt("Floor name", levelName(base, id))?.trim();
+    if (!name) return;
+    updateBase((d) => ({
+      ...d,
+      levels: d.levels!.map((l) => (l.id === id ? { ...l, name } : l)),
+    }));
   }
   function edit(fn: (d: Design) => void, commit = true) {
     const d = clone(stateRef.current.design);
@@ -859,7 +943,7 @@ export default function App() {
               onClick={() =>
                 download(
                   `${project.name}-schedule.csv`,
-                  exportCSV(design),
+                  exportCSV(fullDesign),
                   "text/csv",
                 )
               }
@@ -1196,6 +1280,41 @@ export default function App() {
                 <ImagePlus size={18} />
               </button>
               <span className="toolbar-divider" />
+              <div className="level-bar" role="group" aria-label="Floors">
+                {levelIds(base).map((id) => (
+                  <button
+                    key={id}
+                    data-testid={`level-${id}`}
+                    className={id === activeLevel ? "active" : ""}
+                    title={
+                      id === GROUND
+                        ? "Ground floor"
+                        : `${levelName(base, id)} (double-click to rename)`
+                    }
+                    onClick={() => switchLevel(id)}
+                    onDoubleClick={() => id !== GROUND && renameFloor(id)}
+                  >
+                    {id === GROUND ? "Ground" : levelName(base, id)}
+                  </button>
+                ))}
+                <button
+                  title="Add a floor on top"
+                  aria-label="Add floor"
+                  onClick={addFloor}
+                >
+                  <Plus size={13} />
+                </button>
+                {activeLevel !== GROUND && (
+                  <button
+                    title={`Delete ${levelName(base, activeLevel)}`}
+                    aria-label="Delete floor"
+                    onClick={removeFloor}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
+              <span className="toolbar-divider" />
               <button
                 title="Undo (Ctrl+Z)"
                 aria-label="Undo"
@@ -1241,7 +1360,27 @@ export default function App() {
                     METERS <ChevronDown size={10} />
                   </span>
                 </div>
+                {floorBelow &&
+                  floorBelow.walls.length > 0 &&
+                  design.walls.length === 0 && (
+                    <button
+                      className="copy-walls"
+                      data-testid="copy-walls"
+                      onClick={() => {
+                        try {
+                          change(copyWalls(floorBelow, design));
+                          setTool("select");
+                        } catch (e) {
+                          notify((e as Error).message);
+                        }
+                      }}
+                    >
+                      <Copy size={13} /> Copy walls from{" "}
+                      {levelName(base, levelIds(base)[levelIndex - 1])}
+                    </button>
+                  )}
                 <Plan
+                  ghost={floorBelow}
                   underlay={underlay}
                   onUnderlayChange={setUnderlay}
                   design={design}
@@ -1381,6 +1520,8 @@ export default function App() {
                 </div>
                 <Scene3D
                   design={design}
+                  elevation={floors.elevation}
+                  below={floors.below}
                   selectedIds={selected}
                   onSelect={select}
                   mode={walk}
@@ -1980,7 +2121,10 @@ export default function App() {
                   <span className="eyebrow">A SPACE WITH INTENTION</span>
                   <h2>{selectedRoom?.name || project.name}</h2>
                   <p>
-                    Single level <span>·</span> Commercial interior
+                    {levelIds(base).length > 1
+                      ? `${levelName(base, activeLevel)} of ${levelIds(base).length} floors`
+                      : "Single level"}{" "}
+                    <span>·</span> Commercial interior
                   </p>
                 </div>
                 <div className="space-stats">
@@ -2559,8 +2703,8 @@ export default function App() {
                 </p>
                 <div className="comparison-grid">
                   {project.designs.map((d, i) => {
-                    const n = quantities(d),
-                      base = quantities(project.designs[0]),
+                    const n = designQuantities(d),
+                      base = designQuantities(project.designs[0]),
                       delta = n.total - base.total;
                     return (
                       <article
@@ -2644,7 +2788,7 @@ export default function App() {
                     onClick={() =>
                       download(
                         `${project.name}-schedule.csv`,
-                        exportCSV(design),
+                        exportCSV(fullDesign),
                         "text/csv",
                       )
                     }

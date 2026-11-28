@@ -58,10 +58,19 @@ export type Design = {
   /** Per-room floor finish overrides, keyed by room ID. Rooms without an
    * entry use `floorMaterial`. Optional so older project files still load. */
   roomFloors?: Record<string, string>;
+  /** Floors above the ground floor, bottom to top. The top-level geometry
+   * fields above are the ground floor. Optional so older files still load. */
+  levels?: Level[];
   lighting: { daylight: number; interior: number; exposure: number };
   rates: { floor: number; wall: number; door: number; window: number };
   savedViews: SavedView[];
 };
+/** Everything that belongs to one floor; the rest of a Design is shared. */
+export type LevelGeometry = Pick<
+  Design,
+  "vertices" | "walls" | "openings" | "furniture" | "lights" | "roomNames"
+> & { roomFloors?: Record<string, string> };
+export type Level = LevelGeometry & { id: string; name: string };
 export type Project = {
   version: 1;
   name: string;
@@ -80,6 +89,93 @@ const isMaterial = (id: string) =>
 /** The floor finish actually shown for a room. */
 export const roomFloorMaterial = (d: Design, roomId: string) =>
   d.roomFloors?.[roomId] ?? d.floorMaterial;
+/* ---------- Floors ----------
+ * Editing always happens on a "level view": a plain single-floor Design whose
+ * geometry is that floor's and whose shared settings (finishes, rates,
+ * lighting, views) are the design's. Every existing single-floor function
+ * works on a view unchanged; withLevel() writes a view back. */
+export const GROUND = "ground";
+export const MAX_FLOORS = 10;
+const geometryOf = (d: LevelGeometry): LevelGeometry => ({
+  vertices: d.vertices,
+  walls: d.walls,
+  openings: d.openings,
+  furniture: d.furniture,
+  lights: d.lights,
+  roomNames: d.roomNames,
+  ...(d.roomFloors ? { roomFloors: d.roomFloors } : {}),
+});
+export const levelIds = (d: Design) => [
+  GROUND,
+  ...(d.levels ?? []).map((l) => l.id),
+];
+export const levelName = (d: Design, id: string) =>
+  d.levels?.find((l) => l.id === id)?.name ?? "Ground floor";
+export function levelView(d: Design, id: string): Design {
+  const { levels, ...shared } = d,
+    level = levels?.find((l) => l.id === id);
+  if (!level) return shared;
+  const { roomFloors: _ground, ...rest } = shared;
+  return { ...rest, ...geometryOf(level) };
+}
+export function withLevel(base: Design, id: string, view: Design): Design {
+  const { levels: _ignored, ...shared } = view,
+    levels = base.levels;
+  if (!levels?.some((l) => l.id === id))
+    return levels ? { ...shared, levels } : shared;
+  const { roomFloors: _view, ...sharedOnly } = shared;
+  return {
+    ...sharedOnly,
+    ...geometryOf(base),
+    levels: levels.map((l) =>
+      l.id === id ? { id: l.id, name: l.name, ...geometryOf(view) } : l,
+    ),
+  };
+}
+/** Height of a floor's top surface: stacked on the tallest walls below. */
+export function levelElevation(d: Design, id: string) {
+  let z = 0;
+  for (const lid of levelIds(d)) {
+    if (lid === id) return z;
+    const walls = levelView(d, lid).walls;
+    z += walls.length ? Math.max(...walls.map((w) => w.height)) : 3;
+  }
+  return z;
+}
+export function addLevel(d: Design, name?: string): Design {
+  const levels = d.levels ?? [];
+  if (levels.length + 1 >= MAX_FLOORS)
+    throw Error(`Limit: ${MAX_FLOORS} floors.`);
+  return {
+    ...d,
+    levels: [
+      ...levels,
+      {
+        id: uid("level"),
+        name: name ?? `Floor ${levels.length + 1}`,
+        vertices: [],
+        walls: [],
+        openings: [],
+        furniture: [],
+        lights: [],
+        roomNames: {},
+      },
+    ],
+  };
+}
+/** Copy walls (not openings or furniture) from one floor view into another. */
+export function copyWalls(from: Design, into: Design): Design {
+  const d = clone(into),
+    ids = new Map<string, string>();
+  for (const v of from.vertices) {
+    const id = uid("v");
+    ids.set(v.id, id);
+    d.vertices.push({ id, x: v.x, y: v.y });
+  }
+  for (const w of from.walls)
+    d.walls.push({ ...w, id: uid("wall"), a: ids.get(w.a)!, b: ids.get(w.b)! });
+  return checked(d);
+}
 export const uid = (prefix = "id") => {
   // getRandomValues is available on HTTP origins as well as secure contexts.
   const words = globalThis.crypto.getRandomValues(new Uint32Array(4));
@@ -333,6 +429,15 @@ function properIntersection(a: Vec2, b: Vec2, c: Vec2, d: Vec2) {
   );
 }
 export function validateDesign(d: Design): string[] {
+  if (d.levels) {
+    if (d.levels.length + 1 > MAX_FLOORS) return [`Limit: ${MAX_FLOORS} floors.`];
+    if (new Set(d.levels.map((l) => l.id)).size !== d.levels.length)
+      return ["Floor IDs must be unique."];
+    for (const l of d.levels) {
+      const e = validateDesign(levelView(d, l.id));
+      if (e.length) return e.map((m) => `${l.name}: ${m}`);
+    }
+  }
   const errors: string[] = [];
   const finite = (...v: number[]) => v.every(Number.isFinite);
   const all = [
@@ -912,6 +1017,45 @@ export function quantities(d: Design) {
     schedule,
   };
 }
+/** Quantities for every floor of a design. A single-floor design returns
+ * exactly quantities(d); with floors, each floor is costed on its own
+ * (rounded per category per floor) and the results are added. */
+export function designQuantities(d: Design) {
+  const ids = levelIds(d);
+  if (ids.length === 1) return quantities(levelView(d, GROUND));
+  const per = ids.map((id) => ({
+    name: levelName(d, id),
+    q: quantities(levelView(d, id)),
+  }));
+  const sum = (k: "floorArea" | "defaultFloorArea" | "wallArea" | "doors" | "windows" | "furnitureCount" | "furniture" | "floor" | "wall" | "openings" | "total") =>
+    per.reduce((s, p) => s + p.q[k], 0);
+  const schedule: ReturnType<typeof quantities>["schedule"] = [];
+  for (const { q } of per)
+    for (const r of q.schedule) {
+      const row = schedule.find((s) => s.key === r.key);
+      if (row) {
+        row.quantity += r.quantity;
+        row.total += r.total;
+      } else schedule.push({ ...r });
+    }
+  return {
+    floorArea: sum("floorArea"),
+    defaultFloorArea: sum("defaultFloorArea"),
+    roomFloors: per.flatMap(({ name, q }) =>
+      q.roomFloors.map((r) => ({ ...r, room: `${name} / ${r.room}` })),
+    ),
+    wallArea: sum("wallArea"),
+    doors: sum("doors"),
+    windows: sum("windows"),
+    furnitureCount: sum("furnitureCount"),
+    furniture: sum("furniture"),
+    floor: sum("floor"),
+    wall: sum("wall"),
+    openings: sum("openings"),
+    total: sum("total"),
+    schedule,
+  };
+}
 const esc = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 export function exportSVG(d: Design) {
@@ -960,7 +1104,7 @@ export function exportSVG(d: Design) {
   );
 }
 export function exportCSV(d: Design) {
-  const q = quantities(d),
+  const q = designQuantities(d),
     cell = (v: unknown) => `"${String(v).replaceAll('"', '""')}"`;
   const rows: unknown[][] = [
     ["FORMA / " + d.name, "Currency USD; sample prices, not vendor quotes"],
@@ -1090,6 +1234,44 @@ export function validateProject(value: unknown): Project {
           !Array.isArray(d.roomFloors) &&
           Object.values(d.roomFloors).every((v) => typeof v === "string")),
       "Invalid room floor finishes.",
+    );
+    assert(
+      d.levels === undefined ||
+        (Array.isArray(d.levels) &&
+          d.levels.every(
+            (l) =>
+              l &&
+              typeof l.id === "string" &&
+              /^[A-Za-z0-9:_-]+$/.test(l.id) &&
+              typeof l.name === "string" &&
+              l.name.length > 0 &&
+              (
+                ["vertices", "walls", "openings", "furniture", "lights"] as const
+              ).every((k) => Array.isArray(l[k])) &&
+              l.roomNames &&
+              typeof l.roomNames === "object" &&
+              !Array.isArray(l.roomNames) &&
+              Object.values(l.roomNames).every((v) => typeof v === "string") &&
+              (l.roomFloors === undefined ||
+                (typeof l.roomFloors === "object" &&
+                  !Array.isArray(l.roomFloors) &&
+                  Object.values(l.roomFloors).every(
+                    (v) => typeof v === "string",
+                  ))) &&
+              [
+                ...l.vertices,
+                ...l.walls,
+                ...l.openings,
+                ...l.furniture,
+                ...l.lights,
+              ].every(
+                (e) =>
+                  e &&
+                  typeof e.id === "string" &&
+                  /^[A-Za-z0-9:_-]+$/.test(e.id),
+              ),
+          )),
+      "Invalid floors.",
     );
     assert(
       d.rates &&
