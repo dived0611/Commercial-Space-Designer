@@ -68,6 +68,7 @@ import {
   saveCustomCatalog,
   saveCustomMaterials,
   isPerson,
+  isUncosted,
 } from "./catalog";
 import { createExample, createStressDesign } from "./examples";
 import { clientSheetHTML } from "./sheet";
@@ -1396,6 +1397,8 @@ export default function App() {
                     "Bedroom",
                     "Bathroom",
                     "Stairs",
+                    "Garage",
+                    "Laundry",
                     "People",
                     ...(customCatalog.some((c) => c.category === "Custom")
                       ? ["Custom"]
@@ -1459,7 +1462,7 @@ export default function App() {
                           <span className="catalog-name">{c.name}</span>
                           <span className="catalog-meta">
                             {c.category}
-                            <b>{c.category === "People" ? "Scale figure" : currency(c.price)}</b>
+                            <b>{c.category === "People" ? "Scale figure" : c.uncosted ? "Not costed" : currency(c.price)}</b>
                           </span>
                         </button>
                       );
@@ -2291,6 +2294,11 @@ export default function App() {
                 {isPerson(selectedFurniture.catalogId) ? (
                   <p className="microcopy">
                     Scale figure: never priced, counted or checked for clashes.
+                  </p>
+                ) : isUncosted(selectedFurniture.catalogId) ? (
+                  <p className="microcopy">
+                    Shown for scale and checked for clashes, but never priced
+                    or listed in the schedule.
                   </p>
                 ) : (
                 <NumberField

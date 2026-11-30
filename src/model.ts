@@ -5,6 +5,7 @@ import {
   CUSTOM_MATERIALS,
   MATERIALS,
   isPerson,
+  isUncosted,
 } from "./catalog";
 import { isStair, stairHeightAt, stairKind, stairOutline } from "./stairs";
 import { isRoomType, type RoomType } from "./roomTypes";
@@ -1348,7 +1349,7 @@ export function quantities(d: Design) {
     unitPrice: number;
     total: number;
   }[] = [];
-  const bought = d.furniture.filter((f) => !isPerson(f.catalogId));
+  const bought = d.furniture.filter((f) => !isUncosted(f.catalogId));
   for (const f of bought) {
     const c = allCatalog().find((c) => c.id === f.catalogId),
       size = furnitureSize(f),

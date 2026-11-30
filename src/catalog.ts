@@ -13,6 +13,9 @@ export type CatalogItem = {
   mount?: number;
   /** Snaps to the nearest wall when placed, back against the wall. */
   wall?: boolean;
+  /** Context objects (a parked car): shown and collision-checked, but never
+   * priced or listed in the schedule. */
+  uncosted?: boolean;
 };
 export const CATALOG: CatalogItem[] = [
   {
@@ -432,10 +435,43 @@ CATALOG.push(
   person("personSeated", "Seated person", [0.5, 0.6, 1.3], "#7f8fa0", "Place on a chair or sofa"),
   person("personChild", "Child", [0.36, 0.24, 1.2], "#b39a7a", "Scale figure / 1.20 m"),
 );
+// Garage: the car faces +z (its bonnet toward the plan's +y at rotation 0).
+const garage = (id: string, name: string, [width, depth, height]: [number, number, number], price: number, color: string, description: string, extra: Partial<CatalogItem> = {}): CatalogItem => ({
+  id, name, category: "Garage", width, depth, height, price, color, description, ...extra,
+});
+CATALOG.push(
+  garage("car", "Car", [1.85, 4.6, 1.45], 0, "#4f6b7a", "Family saloon / for scale, not costed", { uncosted: true }),
+  garage("bicycle", "Bicycle", [0.6, 1.75, 1.05], 45000, "#2f6f86", "City bike / steel frame"),
+  garage("workbench", "Workbench", [1.8, 0.7, 0.92], 42000, "#b9976d", "Beech top / steel frame / vice"),
+  garage("toolWall", "Pegboard tool wall", [1.6, 0.05, 2.0], 12000, "#d9cdb3", "Pegboard with hand tools", { mount: 1.0, wall: true }),
+  garage("garageShelf", "Garage shelving", [1.2, 0.5, 1.9], 18000, "#9aa09a", "Steel rack / storage boxes"),
+  garage("toolChest", "Rolling tool chest", [0.7, 0.46, 1.0], 39000, "#b3392f", "Seven drawers / castors"),
+);
+// Laundry: appliances face +z.
+const laundry = (id: string, name: string, [width, depth, height]: [number, number, number], price: number, color: string, description: string): CatalogItem => ({
+  id, name, category: "Laundry", width, depth, height, price, color, description,
+});
+CATALOG.push(
+  laundry("washer", "Washing machine", [0.6, 0.6, 0.85], 59000, "#f2f2ee", "Front loader / 8 kg"),
+  laundry("dryer", "Tumble dryer", [0.6, 0.6, 0.85], 54000, "#f2f2ee", "Heat pump / 8 kg"),
+  laundry("washerDryer", "Stacked washer and dryer", [0.6, 0.65, 1.75], 109000, "#f2f2ee", "Washer below / dryer above"),
+  laundry("utilitySink", "Utility sink", [0.6, 0.5, 0.9], 32000, "#e9e6dc", "Deep basin / cabinet below"),
+  laundry("ironingBoard", "Ironing board", [1.3, 0.38, 0.9], 6500, "#c9d3d8", "Folding / steam iron"),
+  laundry("laundryBasket", "Laundry basket", [0.5, 0.35, 0.55], 3500, "#c9a77b", "Woven / folded towels"),
+);
+export const GARAGE_IDS = new Set(
+  CATALOG.filter((c) => c.category === "Garage").map((c) => c.id),
+);
+export const LAUNDRY_IDS = new Set(
+  CATALOG.filter((c) => c.category === "Laundry").map((c) => c.id),
+);
 export const PEOPLE_IDS = new Set(
   CATALOG.filter((c) => c.category === "People").map((c) => c.id),
 );
 export const isPerson = (id: string) => PEOPLE_IDS.has(id);
+/** People and context objects (the car) are never priced or scheduled. */
+export const isUncosted = (id: string) =>
+  isPerson(id) || !!CATALOG.find((c) => c.id === id)?.uncosted;
 export const OFFICE_IDS = new Set(
   CATALOG.filter((c) => c.category === "Office").map((c) => c.id),
 );

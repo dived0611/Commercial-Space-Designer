@@ -4,10 +4,10 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import polygonClipping from "polygon-clipping";
 import { sunAt } from "./sun";
-import { BED_BATH_IDS, CATALOG, GARDEN_IDS, KITCHEN_IDS, LIVING_IDS, MATERIALS, OFFICE_IDS, PEOPLE_IDS, WALL_DECOR_IDS } from "./catalog";
+import { BED_BATH_IDS, CATALOG, GARDEN_IDS, KITCHEN_IDS, LIVING_IDS, MATERIALS, OFFICE_IDS, PEOPLE_IDS, WALL_DECOR_IDS, GARAGE_IDS, LAUNDRY_IDS } from "./catalog";
 import { isStair, stairKind, stairSteps } from "./stairs";
 import {
   canOccupy,
@@ -583,6 +583,260 @@ export default function Scene3D(props: Props) {
           box(g, w * 0.4, 0.025, 0.06, 0, bottom + 0.02, d / 2 + 0.03, mat("#cfd2cc", 0.35, 0.5)); // pen tray
           for (const [x, y, col] of [[-0.5, 0.6, "#2f7fa8"], [-0.2, 0.45, "#b5562f"], [0.3, 0.7, "#3e4239"]] as const)
             box(g, 0.32, 0.012, 0.002, x, bottom + y, d / 2 + 0.004, mat(col, 0.6));
+        }
+      } else if (GARAGE_IDS.has(id) || LAUNDRY_IDS.has(id)) {
+        const steel = mat("#9aa09a", 0.4, 0.5),
+          white = mat("#f2f2ee", 0.35),
+          glass = mat("#1d2730", 0.08, 0.2),
+          chrome = mat("#d7dad6", 0.2, 0.7),
+          black = mat("#1f2120", 0.8);
+        /** A round rod from p to q (frames, legs, handles). */
+        const rod = (p: [number, number, number], q: [number, number, number], r: number, mm: THREE.Material) => {
+          const a = new THREE.Vector3(...p),
+            b = new THREE.Vector3(...q),
+            mesh = new THREE.Mesh(geom(`rod-${r}-${a.distanceTo(b).toFixed(3)}`, () => new THREE.CylinderGeometry(r, r, a.distanceTo(b), 10)), mm);
+          mesh.position.copy(a).add(b).multiplyScalar(0.5);
+          mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+          mesh.castShadow = true;
+          g.add(mesh);
+          return mesh;
+        };
+        /** A side profile (z along the length, y up) extruded across x. */
+        const profile = (key: string, pts: [number, number][], width: number, mm: THREE.Material, bevel = 0, curve: [number, number][] = []) => {
+          const geo = geom(key, () => {
+            const shape = new THREE.Shape();
+            pts.forEach(([z, y], i) => (i ? shape.lineTo(z, y) : shape.moveTo(z, y)));
+            // A smooth outline (roof, bonnet) through the given points.
+            if (curve.length) shape.splineThru(curve.map(([z, y]) => new THREE.Vector2(z, y)));
+            let e: THREE.BufferGeometry = new THREE.ExtrudeGeometry(shape, {
+              depth: width - bevel * 2,
+              bevelEnabled: bevel > 0,
+              bevelSize: bevel,
+              bevelThickness: bevel,
+              bevelSegments: 4,
+              curveSegments: 18,
+            });
+            e.translate(0, 0, -(width - bevel * 2) / 2);
+            e.rotateY(-Math.PI / 2); // shape x -> world z, extrusion -> world x
+            // Smooth shading over gentle curves, crisp edges at sharp ones.
+            if (curve.length) e = toCreasedNormals(e, 0.5);
+            return e;
+          });
+          const mesh = new THREE.Mesh(geo, mm);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          g.add(mesh);
+          return mesh;
+        };
+        if (id === "car") {
+          // Body: one silhouette with arches over the wheels.
+          const paint = mat(c.color, 0.3, 0.35),
+            L = d / 2,
+            rearW = -L * 0.63,
+            frontW = L * 0.62,
+            arch = (cz: number): [number, number][] =>
+              Array.from({ length: 13 }, (_, i) => {
+                const a = Math.PI - (i / 12) * Math.PI;
+                return [cz + Math.cos(a) * 0.42, 0.34 + Math.sin(a) * 0.42];
+              });
+          const bevel = 0.06,
+            start: [number, number] = [L - 0.08, 0.3],
+            roof: [number, number][] = [
+              [L + 0.0, 0.42],
+              [L + 0.01, 0.64],
+              [L - 0.12, 0.79],
+              [L * 0.62, 0.89],
+              [L * 0.36, 0.96], // 5: windscreen base
+              [L * 0.17, 1.2],
+              [0.0, 1.36], // 7: windscreen top
+              [-L * 0.2, 1.4],
+              [-L * 0.44, 1.37], // 9: rear window top
+              [-L * 0.62, 1.18],
+              [-L * 0.77, 1.0], // 11: rear window base
+              [-L + 0.14, 0.95],
+              [-L - 0.01, 0.8],
+              [-L, 0.5],
+              [-L + 0.06, 0.3],
+            ];
+          profile("car-body", [[-L + 0.06, 0.3], ...arch(rearW), ...arch(frontW), start], w - 0.04, paint, bevel, roof);
+          // Windscreen and rear window: thin shells that follow the roof
+          // curve just outside the body's skin (the bevel pushes it out).
+          const line = new THREE.SplineCurve([start, ...roof].map(([z, y]) => new THREE.Vector2(z, y))),
+            shell = (key: string, from: number, to: number) => {
+              const at = (t: number, off: number): [number, number] => {
+                  const p = line.getPoint(t / 15),
+                    tan = line.getTangent(t / 15);
+                  return [p.x + tan.y * off, p.y - tan.x * off];
+                },
+                ts = Array.from({ length: 13 }, (_, i) => from + ((to - from) * i) / 12);
+              profile(key, [...ts.map((t) => at(t, bevel + 0.008)), ...[...ts].reverse().map((t) => at(t, bevel - 0.03))], w * 0.8, glass);
+            };
+          shell("car-windscreen", 5.15, 6.85);
+          shell("car-rear-window", 9.2, 10.8);
+          // Side windows: glass slightly proud of both body sides.
+          profile("car-glass", [[L * 0.33, 1.02], [L * 0.15, 1.24], [0.0, 1.37], [-L * 0.2, 1.41], [-L * 0.43, 1.38], [-L * 0.6, 1.2], [-L * 0.73, 1.04]], w - 0.02, glass);
+          box(g, 0.012, 0.36, 0.09, w / 2 - 0.005, 1.19, -0.42, paint); // B-pillars
+          box(g, 0.012, 0.36, 0.09, -w / 2 + 0.005, 1.19, -0.42, paint);
+          // Wheels: tyre, alloy rim, hub.
+          for (const z of [rearW, frontW])
+            for (const sx of [-1, 1]) {
+              const x = sx * (w / 2 - 0.14);
+              cyl(g, 0.34, 0.34, 0.22, x, 0.34, z, black).rotation.z = Math.PI / 2;
+              cyl(g, 0.21, 0.21, 0.226, x, 0.34, z, chrome).rotation.z = Math.PI / 2;
+              cyl(g, 0.06, 0.06, 0.232, x, 0.34, z, steel).rotation.z = Math.PI / 2;
+            }
+          // Lights, grille, plates, mirrors, handles.
+          for (const sx of [-1, 1]) {
+            box(g, 0.36, 0.08, 0.05, sx * (w / 2 - 0.3), 0.7, L + bevel - 0.01, mat("#f6f3e8", 0.15), 0.02);
+            box(g, 0.34, 0.08, 0.05, sx * (w / 2 - 0.28), 0.84, -L - bevel + 0.01, mat("#b3262a", 0.3), 0.02);
+            box(g, 0.08, 0.07, 0.16, sx * (w / 2 + 0.05), 1.05, L * 0.3, paint, 0.02);
+            for (const z of [0.2, -0.75]) box(g, 0.02, 0.025, 0.14, sx * (w / 2 + 0.002), 0.95, z, chrome);
+          }
+          box(g, w * 0.46, 0.12, 0.04, 0, 0.55, L + bevel, black, 0.02);
+          box(g, 0.5, 0.11, 0.02, 0, 0.4, L + bevel + 0.01, mat("#f4f4f0", 0.5));
+          box(g, 0.5, 0.11, 0.02, 0, 0.62, -L - bevel - 0.01, mat("#f4f4f0", 0.5));
+        } else if (id === "bicycle") {
+          const frame = mat(c.color, 0.35, 0.4),
+            r = 0.34,
+            zb = -d / 2 + r + 0.03,
+            zf = d / 2 - r - 0.03;
+          for (const z of [zb, zf]) {
+            const tyre = new THREE.Mesh(geom("bike-tyre", () => new THREE.TorusGeometry(r, 0.022, 8, 32)), black);
+            tyre.position.set(0, r + 0.02, z);
+            tyre.rotation.y = Math.PI / 2;
+            tyre.castShadow = true;
+            g.add(tyre);
+            for (let i = 0; i < 6; i++) {
+              const a = (i / 6) * Math.PI;
+              rod([0, r + 0.02 + Math.sin(a) * r, z + Math.cos(a) * r], [0, r + 0.02 - Math.sin(a) * r, z - Math.cos(a) * r], 0.004, chrome);
+            }
+          }
+          const hub = (z: number): [number, number, number] => [0, r + 0.02, z],
+            crank: [number, number, number] = [0, r, -0.05],
+            seat: [number, number, number] = [0, 0.86, zb + 0.22],
+            head: [number, number, number] = [0, 0.84, zf - 0.2];
+          rod(hub(zb), crank, 0.016, frame);
+          rod(hub(zb), seat, 0.016, frame);
+          rod(crank, seat, 0.02, frame);
+          rod(crank, head, 0.022, frame);
+          rod(seat, head, 0.02, frame);
+          rod(head, hub(zf), 0.018, frame);
+          rod(head, [0, 1.0, zf - 0.24], 0.016, frame);
+          rod([-0.26, 1.0, zf - 0.26], [0.26, 1.0, zf - 0.26], 0.014, chrome);
+          rod(seat, [0, 0.95, zb + 0.18], 0.012, chrome);
+          box(g, 0.14, 0.05, 0.26, 0, 0.98, zb + 0.17, black, 0.02);
+          cyl(g, 0.09, 0.09, 0.02, 0.03, r, -0.05, chrome).rotation.z = Math.PI / 2;
+        } else if (id === "workbench") {
+          box(g, w, 0.05, d, 0, h - 0.025, 0, oak, 0.01);
+          for (const x of [-1, 1])
+            for (const z of [-1, 1]) box(g, 0.05, h - 0.05, 0.05, x * (w / 2 - 0.06), (h - 0.05) / 2, z * (d / 2 - 0.06), steel);
+          box(g, w - 0.1, 0.025, d - 0.1, 0, 0.18, 0, oak);
+          box(g, 0.5, 0.18, 0.4, -w / 2 + 0.45, 0.28, 0, mat("#b3392f", 0.45, 0.3), 0.01); // toolbox below
+          // Vice on the front corner, and a few tools on top.
+          box(g, 0.16, 0.12, 0.2, w / 2 - 0.2, h + 0.06, d / 2 - 0.08, mat("#3e5a6e", 0.4, 0.5), 0.01);
+          rod([w / 2 - 0.2, h + 0.06, d / 2 + 0.02], [w / 2 - 0.2, h + 0.06, d / 2 + 0.14], 0.01, chrome);
+          box(g, 0.3, 0.03, 0.05, -0.1, h + 0.015, 0.05, mat("#c9a14a", 0.5)).rotation.y = 0.4; // hammer
+          box(g, 0.22, 0.04, 0.12, 0.3, h + 0.02, -0.1, mat("#d8a82e", 0.45)); // drill case
+        } else if (id === "toolWall") {
+          const bottom = c.mount!,
+            bh = h - bottom;
+          box(g, w, bh, d * 0.5, 0, bottom + bh / 2, -d / 4, mat(c.color, 0.85));
+          for (let i = 0; i < 12; i++)
+            for (let j = 0; j < 8; j++)
+              cyl(g, 0.006, 0.006, 0.004, -w / 2 + (i + 0.5) * (w / 12), bottom + (j + 0.5) * (bh / 8), 0.002, mat("#8f8672")).rotation.x = Math.PI / 2;
+          const toolCols = ["#b3392f", "#3e5a6e", "#d8a82e", "#3e4239"];
+          for (let i = 0; i < 7; i++) {
+            const x = -w / 2 + 0.18 + i * ((w - 0.36) / 6),
+              len = 0.18 + (i % 3) * 0.08;
+            box(g, 0.03, len, 0.02, x, bottom + bh * 0.62, 0.02, steel);
+            box(g, 0.045, 0.1, 0.03, x, bottom + bh * 0.62 + len / 2 + 0.04, 0.02, mat(toolCols[i % 4], 0.5));
+          }
+          box(g, w * 0.8, 0.02, 0.12, 0, bottom + bh * 0.25, 0.06, steel); // small shelf
+          for (let i = 0; i < 4; i++) cyl(g, 0.04, 0.04, 0.09, -w * 0.3 + i * w * 0.2, bottom + bh * 0.25 + 0.055, 0.06, mat(toolCols[i], 0.6));
+        } else if (id === "garageShelf") {
+          for (const x of [-1, 1])
+            for (const z of [-1, 1]) box(g, 0.035, h, 0.035, x * (w / 2 - 0.02), h / 2, z * (d / 2 - 0.02), steel);
+          const boxCols = ["#d9cdb3", "#7f8fa0", "#d9cdb3", "#b3392f", "#e9e6dc"];
+          for (let k = 0; k < 4; k++) {
+            const y = 0.12 + k * ((h - 0.14) / 3);
+            box(g, w, 0.02, d, 0, y, 0, steel);
+            if (k < 3)
+              for (let i = 0; i < 3; i++)
+                box(g, w / 3 - 0.06, 0.28, d - 0.1, -w / 3 + i * (w / 3), y + 0.15, 0, mat(boxCols[(k + i) % 5], 0.7), 0.02);
+          }
+        } else if (id === "toolChest") {
+          const red = mat(c.color, 0.4, 0.3);
+          box(g, w, h - 0.1, d, 0, 0.1 + (h - 0.1) / 2, 0, red, 0.012);
+          for (let i = 0; i < 7; i++) {
+            const y = 0.14 + i * ((h - 0.2) / 7);
+            box(g, w - 0.06, (h - 0.2) / 7 - 0.02, 0.01, 0, y + (h - 0.2) / 14, d / 2 + 0.003, red);
+            box(g, w * 0.6, 0.015, 0.02, 0, y + (h - 0.2) / 7 - 0.03, d / 2 + 0.015, chrome);
+          }
+          for (const x of [-1, 1])
+            for (const z of [-1, 1]) cyl(g, 0.045, 0.045, 0.04, x * (w / 2 - 0.08), 0.05, z * (d / 2 - 0.08), black).rotation.z = Math.PI / 2;
+          box(g, w + 0.02, 0.02, d + 0.02, 0, h, 0, black);
+        } else if (id === "washer" || id === "dryer" || id === "washerDryer") {
+          /** One front-loading appliance with its base at y. */
+          const unit = (y: number, uh: number, isDryer: boolean) => {
+            box(g, w, uh - 0.005, d, 0, y + uh / 2, 0, white, 0.015);
+            box(g, w - 0.02, 0.09, 0.01, 0, y + uh - 0.07, d / 2 + 0.002, mat("#e3e4df", 0.3)); // control strip
+            cyl(g, 0.03, 0.03, 0.03, w / 2 - 0.1, y + uh - 0.07, d / 2 + 0.015, chrome).rotation.x = Math.PI / 2;
+            box(g, 0.12, 0.035, 0.005, -w / 2 + 0.15, y + uh - 0.07, d / 2 + 0.008, glass); // display
+            const cy = y + uh * 0.44,
+              ring = new THREE.Mesh(geom("door-ring", () => new THREE.TorusGeometry(0.19, 0.03, 10, 32)), chrome);
+            ring.position.set(0, cy, d / 2 + 0.02);
+            ring.castShadow = true;
+            g.add(ring);
+            cyl(g, 0.17, 0.17, 0.02, 0, cy, d / 2 + 0.012, isDryer ? mat("#3a4048", 0.15, 0.2) : glass).rotation.x = Math.PI / 2;
+            if (!isDryer) cyl(g, 0.12, 0.12, 0.01, 0, cy - 0.02, d / 2 - 0.0, mat("#c8ced3", 0.6)).rotation.x = Math.PI / 2; // drum
+          };
+          if (id === "washerDryer") {
+            unit(0, h / 2, false);
+            unit(h / 2, h / 2, true);
+            box(g, w + 0.004, 0.02, d + 0.004, 0, h / 2, 0, mat("#d9dbd6", 0.4));
+          } else unit(0, h, id === "dryer");
+        } else if (id === "utilitySink") {
+          box(g, w, h - 0.24, d, 0, (h - 0.24) / 2, 0, mat(c.color, 0.5), 0.01);
+          box(g, 0.004, h - 0.32, 0.01, 0, (h - 0.24) / 2, d / 2 + 0.002, mat("#c9c4b6"));
+          // Deep basin: an open box with 4 cm walls on the cabinet.
+          const ceramic = mat("#f4f4f0", 0.25),
+            bh = 0.24;
+          box(g, w, 0.02, d, 0, h - bh + 0.01, 0, mat("#cfd3d1", 0.3, 0.2));
+          for (const x of [-1, 1]) box(g, 0.04, bh, d, x * (w / 2 - 0.02), h - bh / 2, 0, ceramic, 0.01);
+          for (const z of [-1, 1]) box(g, w, bh, 0.04, 0, h - bh / 2, z * (d / 2 - 0.02), ceramic, 0.01);
+          cyl(g, 0.025, 0.025, 0.004, 0, h - bh + 0.022, 0, chrome); // drain
+          rod([0, h, -d / 2 + 0.05], [0, h + 0.3, -d / 2 + 0.05], 0.015, chrome);
+          rod([0, h + 0.3, -d / 2 + 0.05], [0, h + 0.3, -d / 2 + 0.2], 0.013, chrome);
+          box(g, 0.08, 0.02, 0.02, 0, h + 0.06, -d / 2 + 0.05, chrome);
+        } else if (id === "ironingBoard") {
+          // Flat board: square end at -x, rounded nose at +x, seen from above.
+          const top = h - 0.02,
+            half = (x: number) =>
+              x <= -w * 0.1 ? d / 2 : (d / 2) * Math.sqrt(Math.max(0, 1 - ((x + w * 0.1) / (w * 0.6)) ** 2)),
+            xs = Array.from({ length: 25 }, (_, i) => -w / 2 + (i / 24) * w),
+            board = new THREE.Mesh(
+              geom("ironing-board", () => {
+                const shape = new THREE.Shape();
+                xs.forEach((x, i) => (i ? shape.lineTo(x, half(x)) : shape.moveTo(x, half(x))));
+                [...xs].reverse().forEach((x) => shape.lineTo(x, -half(x)));
+                return new THREE.ExtrudeGeometry(shape, { depth: 0.03, bevelEnabled: false }).rotateX(-Math.PI / 2);
+              }),
+              mat(c.color, 0.95),
+            );
+          board.position.y = top - 0.03;
+          board.castShadow = true;
+          g.add(board);
+          for (const s2 of [-1, 1]) rod([-w * 0.3, 0, s2 * (d / 2 - 0.05)], [w * 0.2, top - 0.02, 0], 0.012, steel);
+          for (const s2 of [-1, 1]) rod([w * 0.2, 0, s2 * (d / 2 - 0.05)], [-w * 0.3, top - 0.02, 0], 0.012, steel);
+          box(g, 0.24, 0.1, 0.12, w * 0.15, top + 0.07, 0, mat("#3e5a6e", 0.4, 0.2), 0.03); // iron
+          rod([w * 0.1, top + 0.13, 0], [w * 0.2, top + 0.13, 0], 0.014, black);
+        } else if (id === "laundryBasket") {
+          const weave = mat(c.color, 0.95);
+          box(g, w, h * 0.85, d, 0, (h * 0.85) / 2, 0, weave, 0.04);
+          for (let i = 1; i < 5; i++) box(g, w + 0.006, 0.012, d + 0.006, 0, (i * h * 0.85) / 5, 0, mat("#a98457", 0.95));
+          const towels = ["#e9e6dc", "#8fa8b6", "#e3c9b8"];
+          for (let i = 0; i < 3; i++)
+            box(g, w * 0.8, 0.06, d * 0.75, (i - 1) * 0.02, h * 0.85 + 0.03 + i * 0.055, 0, mat(towels[i], 0.98), 0.025);
         }
       } else if (PEOPLE_IDS.has(id)) {
         // Scale figure facing +z, modelled at adult size and scaled to fit

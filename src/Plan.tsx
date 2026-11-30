@@ -11,6 +11,8 @@ import {
   WALL_DECOR_IDS,
   GARDEN_IDS,
   OFFICE_IDS,
+  GARAGE_IDS,
+  LAUNDRY_IDS,
   isPerson,
 } from "./catalog";
 import { isStair, stairKind, stairPath, stairSteps, type StairKind } from "./stairs";
@@ -401,6 +403,214 @@ function DimensionLine({ id, a, b, selected, size }: { id: string; a: Vec2; b: V
   );
 }
 /** People from above: shoulders and head (legs when seated, feet when walking). */
+/** Garage and laundry from above. Fronts face +y (down the plan). */
+function GarageLaundrySymbol({ id, w, d, color, stroke }: { id: string; w: number; d: number; color: string; stroke: string }) {
+  const sw = ".02";
+  if (id === "car") {
+    // Body with rounded ends, windscreen toward the front (+y), roof, mirrors.
+    return (
+      <>
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={w * 0.3} fill={color} fillOpacity=".75" stroke={stroke} strokeWidth={sw} />
+        <path d={`M${-w * 0.4} ${d * 0.08} L${w * 0.4} ${d * 0.08} L${w * 0.34} ${-d * 0.2} L${-w * 0.34} ${-d * 0.2} Z`} fill="#dfe3e1" fillOpacity=".55" stroke={stroke} strokeWidth=".012" />
+        <path d={`M${-w * 0.42} ${d * 0.08} L${-w * 0.38} ${d * 0.2} L${w * 0.38} ${d * 0.2} L${w * 0.42} ${d * 0.08} Z`} fill="#2c3540" fillOpacity=".7" />
+        <path d={`M${-w * 0.38} ${-d * 0.2} L${-w * 0.36} ${-d * 0.29} L${w * 0.36} ${-d * 0.29} L${w * 0.38} ${-d * 0.2} Z`} fill="#2c3540" fillOpacity=".7" />
+        {[-1, 1].map((s) => (
+          <rect key={s} x={s * (w / 2 + 0.02) - 0.05} y={d * 0.22} width=".1" height=".14" rx=".03" fill={color} stroke={stroke} strokeWidth=".012" />
+        ))}
+        {[-1, 1].map((s) => (
+          <rect key={`h${s}`} x={s * (w / 2 - 0.3) - 0.17} y={d / 2 - 0.07} width=".34" height=".05" rx=".02" fill="#f6f3e8" />
+        ))}
+      </>
+    );
+  }
+  if (id === "bicycle")
+    return (
+      <>
+        <path d={`M0 ${-d / 2 + 0.04} V${d / 2 - 0.04}`} stroke="#1f2120" strokeWidth=".05" strokeLinecap="round" />
+        <path d={`M${-w / 2 + 0.04} ${d / 2 - 0.42} H${w / 2 - 0.04}`} stroke={color} strokeWidth=".035" strokeLinecap="round" />
+        <rect x="-.07" y={-d / 2 + 0.36} width=".14" height=".22" rx=".05" fill="#1f2120" />
+      </>
+    );
+  const base = (fill: string, o = 0.7) => (
+    <rect x={-w / 2} y={-d / 2} width={w} height={d} rx=".02" fill={fill} fillOpacity={o} stroke={stroke} strokeWidth={sw} />
+  );
+  if (id === "washer" || id === "dryer" || id === "washerDryer")
+    return (
+      <>
+        {base("#f2f2ee", 0.95)}
+        <rect x={-w / 2 + 0.03} y={-d / 2 + 0.03} width={w - 0.06} height=".08" fill="#d9dbd6" />
+        <circle r={Math.min(w, d) * 0.3} fill="none" stroke="#9aa09a" strokeWidth=".02" />
+        <path d={`M${-w * 0.25} ${d / 2 + 0.02} H${w * 0.25}`} stroke={stroke} strokeWidth=".03" />
+        {id === "washerDryer" && <text y=".06" textAnchor="middle" fontSize=".14" fill="#7d7f74">2</text>}
+      </>
+    );
+  if (id === "utilitySink")
+    return (
+      <>
+        {base("#e9e6dc", 0.9)}
+        <rect x={-w / 2 + 0.05} y={-d / 2 + 0.08} width={w - 0.1} height={d - 0.14} rx=".04" fill="#cfd3d1" stroke="#9aa09a" strokeWidth=".015" />
+        <circle cy={-d / 2 + 0.05} r=".03" fill="#9aa09a" />
+      </>
+    );
+  if (id === "ironingBoard") {
+    const n = 16,
+      half = (x: number) =>
+        x <= -w * 0.1 ? d / 2 : (d / 2) * Math.sqrt(Math.max(0, 1 - ((x + w * 0.1) / (w * 0.6)) ** 2)),
+      xs = Array.from({ length: n + 1 }, (_, i) => -w / 2 + (i / n) * w),
+      path = xs.map((x, i) => `${i ? "L" : "M"}${x} ${half(x)}`).join(" ") + " " + [...xs].reverse().map((x) => `L${x} ${-half(x)}`).join(" ") + " Z";
+    return (
+      <>
+        <path d={path} fill={color} fillOpacity=".7" stroke={stroke} strokeWidth={sw} />
+        <path d={`M${w * 0.05} -.05 L${w * 0.25} 0 L${w * 0.05} .05 Z`} fill="#3e5a6e" />
+      </>
+    );
+  }
+  if (id === "laundryBasket")
+    return (
+      <>
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} rx=".06" fill={color} fillOpacity=".7" stroke={stroke} strokeWidth={sw} />
+        <rect x={-w * 0.4} y={-d * 0.37} width={w * 0.8} height={d * 0.74} rx=".04" fill="#e9e6dc" />
+      </>
+    );
+  if (id === "workbench")
+    return (
+      <>
+        {base("#c9a77b", 0.65)}
+        <rect x={w / 2 - 0.28} y={d / 2 - 0.2} width=".16" height=".26" fill="#3e5a6e" />
+      </>
+    );
+  if (id === "toolWall")
+    return (
+      <>
+        {base(color, 0.9)}
+        {Array.from({ length: 7 }, (_, i) => -w / 2 + 0.18 + i * ((w - 0.36) / 6)).map((x) => (
+          <circle key={x} cx={x} cy={d / 2 + 0.03} r=".025" fill="#b3392f" />
+        ))}
+      </>
+    );
+  if (id === "garageShelf")
+    return (
+      <>
+        {base("#c8cbc6", 0.6)}
+        {[-1, 0, 1].map((i) => (
+          <rect key={i} x={i * (w / 3) - (w / 3 - 0.06) / 2} y={-d / 2 + 0.05} width={w / 3 - 0.06} height={d - 0.1} fill="#d9cdb3" stroke="#9aa09a" strokeWidth=".01" />
+        ))}
+      </>
+    );
+  if (id === "toolChest")
+    return (
+      <>
+        {base(color, 0.8)}
+        <path d={`M${-w * 0.3} ${d / 2 - 0.05} H${w * 0.3}`} stroke="#d7dad6" strokeWidth=".025" />
+      </>
+    );
+  return base(color);
+}
+function GarageLaundryGlyph({ id }: { id: string }) {
+  const edge = "#7d7f74";
+  switch (id) {
+    case "car":
+      return (
+        <>
+          <path d="M8 56V46l8-4 12-12q4-4 10-4h22q6 0 10 4l10 12 10 3v11Z" fill="#4f6b7a" stroke={edge} strokeWidth="1.2" />
+          <path d="M31 40l7-10h11v10ZM54 40V30h8q3 0 5 3l5 7Z" fill="#2c3540" />
+          <circle cx="26" cy="58" r="8" fill="#1f2120" />
+          <circle cx="26" cy="58" r="4" fill="#d7dad6" />
+          <circle cx="75" cy="58" r="8" fill="#1f2120" />
+          <circle cx="75" cy="58" r="4" fill="#d7dad6" />
+          <path d="M84 46h6" stroke="#f6f3e8" strokeWidth="3" />
+        </>
+      );
+    case "bicycle":
+      return (
+        <>
+          <circle cx="26" cy="50" r="15" fill="none" stroke="#1f2120" strokeWidth="2.5" />
+          <circle cx="74" cy="50" r="15" fill="none" stroke="#1f2120" strokeWidth="2.5" />
+          <path d="M26 50l16-20h26M42 30l10 20 16-20M52 50L26 50M68 30l6 20M66 22l4 8" fill="none" stroke="#2f6f86" strokeWidth="3" strokeLinejoin="round" />
+          <path d="M36 26h12" stroke="#1f2120" strokeWidth="3.5" strokeLinecap="round" />
+        </>
+      );
+    case "workbench":
+      return (
+        <>
+          <path d="M14 34h72v6H14Z" fill="#c9a77b" stroke={edge} strokeWidth="1.2" />
+          <path d="M18 40v28M82 40v28M18 60h64" stroke="#9aa09a" strokeWidth="3" />
+          <path d="M66 26h12v8H66Z" fill="#3e5a6e" />
+          <path d="M28 52h18v8H28Z" fill="#b3392f" />
+        </>
+      );
+    case "toolWall":
+      return (
+        <>
+          <path d="M14 10h72v50H14Z" fill="#d9cdb3" stroke={edge} strokeWidth="1.2" />
+          <path d="M26 18v18M38 18v24M50 18v14M62 18v20M74 18v16" stroke="#3e5a6e" strokeWidth="3" />
+          <path d="M24 16h4M36 16h4M48 16h4M60 16h4M72 16h4" stroke="#b3392f" strokeWidth="5" />
+        </>
+      );
+    case "garageShelf":
+      return (
+        <>
+          <path d="M22 8v62M78 8v62M22 26h56M22 46h56M22 66h56" stroke="#9aa09a" strokeWidth="2.5" />
+          <path d="M26 14h16v12H26ZM46 14h16v12H46ZM28 34h18v12H28ZM52 34h20v12H52ZM30 54h22v12H30Z" fill="#d9cdb3" stroke={edge} strokeWidth="1" />
+        </>
+      );
+    case "toolChest":
+      return (
+        <>
+          <path d="M32 10h36v54H32Z" fill="#b3392f" stroke={edge} strokeWidth="1.2" />
+          <path d="M38 18h24M38 26h24M38 34h24M38 42h24M38 50h24M38 58h24" stroke="#e3c9b8" strokeWidth="2" />
+          <circle cx="36" cy="68" r="3" fill="#1f2120" />
+          <circle cx="64" cy="68" r="3" fill="#1f2120" />
+        </>
+      );
+    case "washer":
+    case "dryer":
+      return (
+        <>
+          <path d="M28 10h44v58H28Z" fill="#f2f2ee" stroke={edge} strokeWidth="1.2" />
+          <path d="M28 20h44" stroke={edge} strokeWidth="1" />
+          <circle cx="64" cy="15" r="2.5" fill="#9aa09a" />
+          <circle cx="50" cy="44" r="14" fill={id === "washer" ? "#2c3540" : "#4a525c"} stroke="#c8ced3" strokeWidth="4" />
+          {id === "washer" && <path d="M40 48q10 6 20 0" stroke="#8fa8b6" strokeWidth="3" fill="none" />}
+        </>
+      );
+    case "washerDryer":
+      return (
+        <>
+          <path d="M34 4h32v70H34Z" fill="#f2f2ee" stroke={edge} strokeWidth="1.2" />
+          <path d="M34 39h32" stroke={edge} strokeWidth="1.2" />
+          <circle cx="50" cy="23" r="9" fill="#4a525c" stroke="#c8ced3" strokeWidth="3" />
+          <circle cx="50" cy="58" r="9" fill="#2c3540" stroke="#c8ced3" strokeWidth="3" />
+        </>
+      );
+    case "utilitySink":
+      return (
+        <>
+          <path d="M28 30h44v40H28Z" fill="#e9e6dc" stroke={edge} strokeWidth="1.2" />
+          <path d="M26 24h48v8H26Z" fill="#f4f4f0" stroke={edge} strokeWidth="1.2" />
+          <path d="M50 24V10h10v4" fill="none" stroke="#9aa09a" strokeWidth="3" />
+        </>
+      );
+    case "ironingBoard":
+      return (
+        <>
+          <path d="M10 30h56q24 0 24 4t-24 4H10Z" fill="#c9d3d8" stroke={edge} strokeWidth="1.2" />
+          <path d="M26 38l30 32M56 38L26 70" stroke="#9aa09a" strokeWidth="3" />
+          <path d="M44 22h20l4 8H40Z" fill="#3e5a6e" />
+        </>
+      );
+    case "laundryBasket":
+      return (
+        <>
+          <path d="M26 30h48l-4 38H30Z" fill="#c9a77b" stroke={edge} strokeWidth="1.2" />
+          <path d="M28 40h44M29 50h42M30 60h40" stroke="#a98457" strokeWidth="2" />
+          <path d="M30 22h40v8H30Z" fill="#e9e6dc" stroke={edge} strokeWidth="1" />
+          <path d="M34 16h32v6H34Z" fill="#8fa8b6" />
+        </>
+      );
+  }
+  return null;
+}
 function PersonSymbol({ id, w, d, color, stroke }: { id: string; w: number; d: number; color: string; stroke: string }) {
   const seated = id === "personSeated",
     hy = seated ? -d * 0.22 : 0,
@@ -1298,6 +1508,8 @@ export function ItemGlyph({
             </>
           )}
         </>
+      ) : GARAGE_IDS.has(id) || LAUNDRY_IDS.has(id) ? (
+        <GarageLaundryGlyph id={id} />
       ) : isPerson(id) ? (
         <PersonGlyph id={id} />
       ) : OFFICE_IDS.has(id) ? (
@@ -2195,7 +2407,9 @@ export default function Plan(p: Props) {
                 strokeWidth=".025"
                 strokeDasharray={warning ? ".08 .04" : undefined}
               />
-              {isPerson(id) ? (
+              {GARAGE_IDS.has(id) || LAUNDRY_IDS.has(id) ? (
+                <GarageLaundrySymbol id={id} w={s.width} d={s.depth} color={c?.color ?? "#a7a08c"} stroke={stroke} />
+              ) : isPerson(id) ? (
                 <PersonSymbol id={id} w={s.width} d={s.depth} color={c?.color ?? "#8a9a86"} stroke={stroke} />
               ) : OFFICE_IDS.has(id) ? (
                 <OfficeSymbol id={id} w={s.width} d={s.depth} stroke={stroke} />
