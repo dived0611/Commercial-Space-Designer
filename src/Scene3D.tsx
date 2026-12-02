@@ -55,8 +55,12 @@ type Props = {
   design: Design;
   /** Height of that floor above ground, in meters. */
   elevation?: number;
-  /** Floors below it, drawn for context but not pickable or walkable. */
-  below?: { design: Design; elevation: number }[];
+  /** Floors below it, drawn for context (click one to switch to it). */
+  below?: { design: Design; elevation: number; id?: string }[];
+  /** Whole-building view: the floors above, drawn as shells. */
+  above?: { design: Design; elevation: number; id: string }[];
+  /** A floor drawn for context was clicked. */
+  onPickLevel?: (id: string) => void;
   /** Every floor, bottom to top, for exporting the whole building. */
   floors?: { design: Design; elevation: number; name: string }[];
   /** Walkthrough reached the top/bottom of a stair: move one floor up (1) or
@@ -1593,6 +1597,8 @@ export default function Scene3D(props: Props) {
       geo.userData.temporary = true;
       return geo;
     };
+    let lastElevation: number | null = null,
+      keepCamera = false;
     function rebuild() {
       wallMeshes = [];
       const start = performance.now(),
@@ -1631,10 +1637,30 @@ export default function Scene3D(props: Props) {
       below.forEach((b, i) => {
         const g = new THREE.Group();
         g.position.y = b.elevation;
+        if (b.id) g.userData.levelId = b.id;
         // Floors more than two below the edited one are drawn as shells.
         buildLevel(b.design, g, isWalk, openingsFrom(below[i - 1]?.design), i < below.length - 2);
         context.add(g);
       });
+      // Whole-building view: every floor above as a shell, each opened over
+      // the stairs and lifts of the floor under it.
+      const above = current.current.above ?? [];
+      above.forEach((b, i) => {
+        const g = new THREE.Group();
+        g.position.y = b.elevation;
+        g.userData.levelId = b.id;
+        buildLevel(b.design, g, isWalk, openingsFrom(i ? above[i - 1].design : d), true);
+        context.add(g);
+      });
+      // Switching floors: the orbit camera moves up or down with the floor.
+      const z = elevation();
+      if (lastElevation !== null && z !== lastElevation && !isWalk && !keepCamera) {
+        camera.position.y += z - lastElevation;
+        controls.target.y += z - lastElevation;
+        controls.update();
+      }
+      lastElevation = z;
+      keepCamera = false;
       renderer.shadowMap.needsUpdate = true;
       select();
       editMs = performance.now() - start;
@@ -2296,8 +2322,22 @@ export default function Scene3D(props: Props) {
         ),
         camera,
       );
-      const hits = ray.intersectObjects(content.children, true);
+      const hits = ray.intersectObjects([...content.children, ...context.children], true);
       for (const hit of hits) {
+        if (
+          hit.object.userData.wallUnion &&
+          (hit.face?.materialIndex ?? 0) >= hit.object.userData.solidCount
+        )
+          continue; // a ghost wall: look behind it
+        // Another floor (whole-building view or a floor below): go to it.
+        let up: THREE.Object3D | null = hit.object;
+        while (up && up.userData.levelId === undefined) up = up.parent;
+        if (up) {
+          if (!current.current.onPickLevel) continue; // context only
+          keepCamera = true; // the clicked floor is already in view
+          current.current.onPickLevel(up.userData.levelId);
+          return;
+        }
         let id =
           hit.instanceId !== undefined
             ? hit.object.userData.instanceIds[hit.instanceId]
@@ -2458,7 +2498,7 @@ export default function Scene3D(props: Props) {
   }, []);
   useEffect(() => {
     engine.current?.rebuild();
-  }, [props.design, props.elevation, props.below, props.wallView]);
+  }, [props.design, props.elevation, props.below, props.above, props.wallView]);
   useEffect(() => {
     engine.current?.rebuild();
   }, [props.customItems]);

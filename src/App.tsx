@@ -35,6 +35,7 @@ import {
   AlignStartVertical,
   AlignVerticalDistributeCenter,
   MoveHorizontal,
+  Building2,
   Pencil,
   ChevronUp,
   Download,
@@ -321,6 +322,12 @@ export default function App() {
       view: levelView(base, activeLevel),
       elevation: levelElevation(base, activeLevel),
       below: ids.slice(0, levelIndex).map((id) => ({
+        id,
+        design: levelView(base, id),
+        elevation: levelElevation(base, id),
+      })),
+      above: ids.slice(levelIndex + 1).map((id) => ({
+        id,
         design: levelView(base, id),
         elevation: levelElevation(base, id),
       })),
@@ -339,6 +346,8 @@ export default function App() {
     [search, setSearch] = useState(""),
     [view, setView] = useState<"plan" | "split" | "3d">("split"),
     [walk, setWalk] = useState<"orbit" | "walk">("orbit"),
+    // Whole-building view in 3D: floors above the edited one shown too.
+    [showBuilding, setShowBuilding] = useState(false),
     // How walls show in orbit; a view preference kept in this browser.
     [wallView, setWallView] = useState<WallView>(() => {
       const v = localStorage.getItem("forma-wall-view");
@@ -1945,6 +1954,15 @@ export default function App() {
                   design={design}
                   elevation={floors.elevation}
                   below={floors.below}
+                  above={showBuilding ? floors.above : undefined}
+                  onPickLevel={
+                    showBuilding
+                      ? (id) => {
+                          switchLevel(id);
+                          notify(`Editing ${levelName(base, id)}.`);
+                        }
+                      : undefined
+                  }
                   floors={floors.all}
                   onLevelChange={(dir) => {
                     const ids = levelIds(base),
@@ -2005,6 +2023,18 @@ export default function App() {
                       <Footprints size={14} /> Walkthrough
                     </button>
                   </div>
+                  {walk === "orbit" && levelIds(base).length > 1 && (
+                    <div className="scene-mode" role="group" aria-label="Building">
+                      <button
+                        data-testid="show-building"
+                        className={showBuilding ? "active" : ""}
+                        title="Show every floor (click a floor in 3D to edit it)"
+                        onClick={() => setShowBuilding((v) => !v)}
+                      >
+                        <Building2 size={14} /> Building
+                      </button>
+                    </div>
+                  )}
                   {walk === "orbit" && (
                     <div className="scene-mode wall-views" role="group" aria-label="Walls">
                       <span className="wall-views-label">Walls</span>

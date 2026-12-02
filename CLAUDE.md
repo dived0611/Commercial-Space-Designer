@@ -83,8 +83,8 @@ Follow this pattern for new reference or asset data. Only put something in `Desi
 
 1. ~~Plan image underlay + scale calibration~~ (done)
    - ~~Per-room floor finishes and pricing~~ (done)
-   - ~~Multiple floors~~ (done)
-   - ~~Stairs + floor openings~~ (done: `stair` catalog item; `stairOpenings()` cuts the slab above in Scene3D and is drawn in the upper plan's ghost; walking up/down stairs: `stairAt()` + `canWalk(..., below)` in model, floor switch via Scene3D `onLevelChange`; next: re-centre camera on floor switch)
+   - ~~Multiple floors~~ (done; towers: `repeatLevel`, up to 60 floors, `above` shells + `onPickLevel` in Scene3D, `floorOpenings` = stairs + lifts)
+   - ~~Stairs + floor openings~~ (done: `stair` catalog item; `stairOpenings()` cuts the slab above in Scene3D and is drawn in the upper plan's ghost; walking up/down stairs: `stairAt()` + `canWalk(..., below)` in model, floor switch via Scene3D `onLevelChange`; the orbit camera follows floor switches)
 2. ~~Persistent dimension annotations and a measure tool on the plan~~ (done: `Design.dimensions` per floor, `dimension` tool)
 3. DXF export (reuse the `exportSVG` geometry)
 4. ~~Elevation views~~ (done: `elevation.ts`, `wallElevation` + `elevationSVG`, opened from the wall inspector; sections still to do)
