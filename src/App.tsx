@@ -255,6 +255,19 @@ function Range({
     </label>
   );
 }
+/** Quick colours for an object's main finish (paint, fabric, body). */
+const OBJECT_COLOURS = [
+  "#f2f2ee",
+  "#d9cdb3",
+  "#a7a08c",
+  "#7c8466",
+  "#4f6b7a",
+  "#2f6f86",
+  "#b3392f",
+  "#d8a82e",
+  "#8a5a3c",
+  "#1f2120",
+];
 /** "5 min ago", "3 h ago", "2 days ago" for the project list. */
 function ago(t: number) {
   const m = Math.round((Date.now() - t) / 60000);
@@ -2292,6 +2305,51 @@ export default function App() {
                     )
                   }
                 />
+                {CATALOG.some((c) => c.id === selectedFurniture.catalogId) && (
+                  <div className="colour-field">
+                    <span>Colour</span>
+                    <div className="colour-swatches" role="group" aria-label="Colour">
+                      {OBJECT_COLOURS.map((hex) => (
+                        <button
+                          key={hex}
+                          title={hex}
+                          aria-label={`Colour ${hex}`}
+                          className={selectedFurniture.color?.toLowerCase() === hex ? "active" : ""}
+                          style={{ background: hex }}
+                          onClick={() =>
+                            edit((d) => (d.furniture.find((f) => f.id === selectedFurniture.id)!.color = hex))
+                          }
+                        />
+                      ))}
+                      <label className="colour-custom" title="Any colour">
+                        <input
+                          type="color"
+                          aria-label="Custom colour"
+                          value={selectedFurniture.color ?? findItem(selectedFurniture.catalogId)?.color ?? "#a7a08c"}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            edit((d) => (d.furniture.find((f) => f.id === selectedFurniture.id)!.color = v), false);
+                          }}
+                          // The native "change" fires once when the picker closes: commit then.
+                          ref={(el) => {
+                            if (el)
+                              el.onchange = () =>
+                                edit((d) => (d.furniture.find((f) => f.id === selectedFurniture.id)!.color = el.value));
+                          }}
+                        />
+                      </label>
+                      {selectedFurniture.color && (
+                        <button
+                          className="colour-reset"
+                          title="Back to the catalog colour"
+                          onClick={() => edit((d) => delete d.furniture.find((f) => f.id === selectedFurniture.id)!.color)}
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
                 {isPerson(selectedFurniture.catalogId) ? (
                   <p className="microcopy">
                     Scale figure: never priced, counted or checked for clashes.

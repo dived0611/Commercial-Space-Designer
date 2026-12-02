@@ -57,6 +57,8 @@ export type Furniture = Vec2 & {
   depth?: number;
   height?: number;
   unitPrice?: number;
+  /** Colour of the item's main finish (hex); absent = the catalog colour. */
+  color?: string;
 };
 export type Light = Vec2 & {
   id: string;
@@ -992,6 +994,8 @@ export function validateDesign(d: Design): string[] {
       errors.push(
         "Furniture dimensions/coordinates are outside supported ranges.",
       );
+    if (f.color !== undefined && !/^#[0-9a-f]{6}$/i.test(f.color))
+      errors.push("Furniture colour must be a hex colour like #4f6b7a.");
     if (
       f.unitPrice !== undefined &&
       (!Number.isSafeInteger(f.unitPrice) ||
@@ -1554,7 +1558,7 @@ export function exportSVG(d: Design) {
             .map((p) => `${p.x},${p.y}`)
             .join(
               " ",
-            )}" fill="${allCatalog().find((c) => c.id === f.catalogId)?.color ?? "#b89c75"}" stroke="#66695b" stroke-width=".02"/>`,
+            )}" fill="${f.color ?? allCatalog().find((c) => c.id === f.catalogId)?.color ?? "#b89c75"}" stroke="#66695b" stroke-width=".02"/>`,
       )
       .join("") +
     (d.dimensions ?? []).map((m) => dimensionSVG(m)).join("") +

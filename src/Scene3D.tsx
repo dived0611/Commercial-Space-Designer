@@ -152,6 +152,16 @@ export default function Scene3D(props: Props) {
         );
       return materials.get(key)!;
     };
+    /** The same finish in another colour (cached). */
+    const repaint = (m: THREE.MeshStandardMaterial, color: string) => {
+      const key = `repaint-${m.uuid}-${color}`;
+      if (!materials.has(key)) {
+        const copy = m.clone();
+        copy.color.set(color);
+        materials.set(key, copy);
+      }
+      return materials.get(key)!;
+    };
     const geom = (key: string, create: () => THREE.BufferGeometry) => {
       if (!geometries.has(key)) geometries.set(key, create());
       return geometries.get(key)!;
@@ -355,6 +365,24 @@ export default function Scene3D(props: Props) {
         leaf.rotation.set(0.3, a, Math.sin(i) * 0.6);
       }
       g.add(sub);
+    }
+    /** The part an item's colour applies to: the one in the catalog
+     * colour (upholstery, paint, body), else the largest part. */
+    const mains = new Map<string, THREE.Object3D>();
+    function mainPart(id: string) {
+      if (mains.has(id)) return mains.get(id)!;
+      const c = CATALOG.find((c) => c.id === id)!,
+        parts = template(id).children as THREE.Mesh[],
+        hex = c.color.slice(1).toLowerCase(),
+        size = (p: THREE.Mesh) => {
+          p.geometry.computeBoundingBox();
+          const s = p.geometry.boundingBox!.getSize(new THREE.Vector3());
+          return s.x * s.y + s.y * s.z + s.x * s.z;
+        },
+        byColour = parts.filter((p) => (p.material as THREE.MeshStandardMaterial).color.getHexString() === hex),
+        pick = (byColour.length ? byColour : parts).reduce((a, b) => (size(b) > size(a) ? b : a));
+      mains.set(id, pick);
+      return pick;
     }
     function template(id: string) {
       if (templates.has(id)) return templates.get(id)!;
@@ -1789,16 +1817,20 @@ export default function Scene3D(props: Props) {
         }
         const c = CATALOG.find((c) => c.id === catalogId);
         if (!c) continue;
-        const source = template(catalogId);
+        const source = template(catalogId),
+          main = mainPart(catalogId);
+        // One batch per colour: a recoloured item swaps its main finish.
+        for (const color of new Set(items.map((f) => f.color ?? ""))) {
+        const batch = items.filter((f) => (f.color ?? "") === color);
         for (const part of source.children) {
           const mesh = part as THREE.Mesh,
             instances = new THREE.InstancedMesh(
               mesh.geometry,
-              mesh.material,
-              items.length,
+              color && part === main ? repaint(mesh.material as THREE.MeshStandardMaterial, color) : mesh.material,
+              batch.length,
             ),
             transform = new THREE.Object3D();
-          items.forEach((f, i) => {
+          batch.forEach((f, i) => {
             const s = furnitureSize(f);
             transform.position.set(f.x, 0.012, f.y);
             transform.rotation.set(0, (-f.rotation * Math.PI) / 180, 0);
@@ -1810,12 +1842,13 @@ export default function Scene3D(props: Props) {
             transform.updateMatrix();
             instances.setMatrixAt(i, transform.matrix);
           });
-          instances.userData.instanceIds = items.map((f) => f.id);
+          instances.userData.instanceIds = batch.map((f) => f.id);
           instances.instanceMatrix.needsUpdate = true;
           instances.computeBoundingSphere();
           instances.castShadow = true;
           instances.receiveShadow = true;
           content.add(instances);
+        }
         }
       }
       for (const l of d.lights) {

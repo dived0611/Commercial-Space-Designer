@@ -2427,9 +2427,9 @@ export default function Plan(p: Props) {
                 strokeDasharray={warning ? ".08 .04" : undefined}
               />
               {GARAGE_IDS.has(id) || LAUNDRY_IDS.has(id) ? (
-                <GarageLaundrySymbol id={id} w={s.width} d={s.depth} color={c?.color ?? "#a7a08c"} stroke={stroke} />
+                <GarageLaundrySymbol id={id} w={s.width} d={s.depth} color={f.color ?? c?.color ?? "#a7a08c"} stroke={stroke} />
               ) : isPerson(id) ? (
-                <PersonSymbol id={id} w={s.width} d={s.depth} color={c?.color ?? "#8a9a86"} stroke={stroke} />
+                <PersonSymbol id={id} w={s.width} d={s.depth} color={f.color ?? c?.color ?? "#8a9a86"} stroke={stroke} />
               ) : OFFICE_IDS.has(id) ? (
                 <OfficeSymbol id={id} w={s.width} d={s.depth} stroke={stroke} />
               ) : GARDEN_IDS.has(id) ? (
@@ -2441,7 +2441,7 @@ export default function Plan(p: Props) {
                   id={id}
                   w={s.width}
                   d={s.depth}
-                  color={c?.color ?? "#a7a08c"}
+                  color={f.color ?? c?.color ?? "#a7a08c"}
                   stroke={stroke}
                 />
               ) : BED_BATH_IDS.has(id) ? (
@@ -2449,7 +2449,7 @@ export default function Plan(p: Props) {
                   id={id}
                   w={s.width}
                   d={s.depth}
-                  color={c?.color ?? "#e4dccb"}
+                  color={f.color ?? c?.color ?? "#e4dccb"}
                   stroke={stroke}
                 />
               ) : KITCHEN_IDS.has(id) ? (
@@ -2457,7 +2457,7 @@ export default function Plan(p: Props) {
                   id={id}
                   w={s.width}
                   d={s.depth}
-                  color={c?.color ?? "#e4dccb"}
+                  color={f.color ?? c?.color ?? "#e4dccb"}
                   stroke={stroke}
                 />
               ) : isStair(id) ? (
@@ -2465,14 +2465,14 @@ export default function Plan(p: Props) {
                   kind={stairKind(id)!}
                   w={s.width}
                   d={s.depth}
-                  color={c?.color ?? "#b89c75"}
+                  color={f.color ?? c?.color ?? "#b89c75"}
                   stroke={stroke}
                 />
               ) : ["bistro", "stool", "plant", "lamp"].includes(id) ? (
                 <>
                   <circle
                     r={s.width / 2}
-                    fill={id === "plant" ? "#9aa886" : c?.color ?? "#b89c75"}
+                    fill={id === "plant" ? "#9aa886" : f.color ?? c?.color ?? "#b89c75"}
                     fillOpacity=".45"
                     stroke={stroke}
                     strokeWidth=".024"
@@ -2506,7 +2506,7 @@ export default function Plan(p: Props) {
                     width={s.width}
                     height={s.depth}
                     rx={["chair", "lounge"].includes(id) ? ".09" : ".025"}
-                    fill={c?.color ?? "#b89c75"}
+                    fill={f.color ?? c?.color ?? "#b89c75"}
                     fillOpacity=".5"
                     stroke={stroke}
                     strokeWidth=".024"
@@ -2518,7 +2518,7 @@ export default function Plan(p: Props) {
                       width={s.width - 0.03}
                       height={s.depth * 0.18}
                       rx=".03"
-                      fill={c?.color ?? "#b89c75"}
+                      fill={f.color ?? c?.color ?? "#b89c75"}
                       stroke={stroke}
                       strokeWidth=".015"
                     />

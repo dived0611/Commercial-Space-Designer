@@ -3498,3 +3498,55 @@ th:last-child {
   padding: 0 2px;
   font-size: 9px;
 }
+
+/* Object colour (furniture inspector) */
+.colour-field {
+  margin: 4px 0 12px;
+}
+.colour-field > span {
+  display: block;
+  font-size: 9px;
+  color: #8f9b7f;
+  margin-bottom: 6px;
+}
+.colour-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.colour-swatches button,
+.colour-custom {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid #d5dbc8;
+  cursor: pointer;
+  padding: 0;
+}
+.colour-swatches button.active {
+  outline: 2px solid #64764f;
+  outline-offset: 2px;
+}
+.colour-custom {
+  position: relative;
+  overflow: hidden;
+  background: conic-gradient(#b3392f, #d8a82e, #7c8466, #2f6f86, #8a5a3c, #b3392f);
+}
+.colour-custom input {
+  position: absolute;
+  inset: -6px;
+  width: 40px;
+  height: 40px;
+  opacity: 0;
+  cursor: pointer;
+}
+.colour-swatches .colour-reset {
+  width: auto;
+  height: 22px;
+  border-radius: 11px;
+  padding: 0 9px;
+  font-size: 9px;
+  color: #6c765f;
+  background: #fbfbf7;
+}
