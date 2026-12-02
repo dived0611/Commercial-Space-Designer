@@ -7,6 +7,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import polygonClipping from "polygon-clipping";
 import { sunAt } from "./sun";
+import { LOW_WALL, ghostWalls, wallFacings, type WallFacing, type WallView } from "./walls";
 import { BED_BATH_IDS, CATALOG, GARDEN_IDS, KITCHEN_IDS, LIVING_IDS, MATERIALS, OFFICE_IDS, PEOPLE_IDS, WALL_DECOR_IDS, GARAGE_IDS, LAUNDRY_IDS } from "./catalog";
 import { isStair, stairKind, stairSteps } from "./stairs";
 import {
@@ -62,6 +63,8 @@ type Props = {
   onLevelChange?: (dir: 1 | -1) => boolean;
   selectedIds: string[];
   onSelect: (id: string, additive?: boolean) => void;
+  /** How walls show in orbit (walkthrough always shows them in full). */
+  wallView?: WallView;
   mode: "orbit" | "walk";
   onModeChange: (m: "orbit" | "walk") => void;
   apiRef: MutableRefObject<SceneAPI | null>;
@@ -152,6 +155,48 @@ export default function Scene3D(props: Props) {
         );
       return materials.get(key)!;
     };
+    /** See-through twin of a wall finish, for ghost walls. */
+    const ghostOf = (m: THREE.Material) => {
+      const key = `ghost-${m.uuid}`;
+      if (!materials.has(key)) {
+        const g = (m as THREE.MeshStandardMaterial).clone();
+        g.transparent = true;
+        g.opacity = 0.13;
+        g.depthWrite = false;
+        materials.set(key, g);
+      }
+      return materials.get(key)!;
+    };
+    /** Wall meshes of the current build, with which wall owns each triangle. */
+    let wallMeshes: {
+      mesh: THREE.Mesh;
+      d: Design;
+      facings: WallFacing[];
+      owners: number[];
+      bases: number[];
+      view: WallView;
+      key: string;
+    }[] = [];
+    /** Re-tag wall triangles solid or ghost for the camera (only on change). */
+    function updateGhosts() {
+      const eye = { x: camera.position.x, y: camera.position.z },
+        target = { x: controls.target.x, y: controls.target.z };
+      for (const w of wallMeshes) {
+        const ghosts = ghostWalls(w.view, w.d, w.facings, eye, target),
+          key = [...ghosts].sort().join();
+        if (key === w.key) continue;
+        w.key = key;
+        const geo = w.mesh.geometry,
+          solid = w.mesh.userData.solidCount as number;
+        geo.clearGroups();
+        w.owners.forEach((owner, t) => {
+          const index = w.bases[t] + (ghosts.has(w.d.walls[owner].id) ? solid : 0),
+            last = geo.groups.at(-1);
+          if (last && last.materialIndex === index) last.count += 3;
+          else geo.addGroup(t * 3, 3, index);
+        });
+      }
+    }
     /** The same finish in another colour (cached). */
     const repaint = (m: THREE.MeshStandardMaterial, color: string) => {
       const key = `repaint-${m.uuid}-${color}`;
@@ -1500,6 +1545,7 @@ export default function Scene3D(props: Props) {
       return geo;
     };
     function rebuild() {
+      wallMeshes = [];
       const start = performance.now(),
         d = current.current.design,
         isWalk = current.current.mode === "walk";
@@ -1591,8 +1637,10 @@ export default function Scene3D(props: Props) {
         mesh.userData.entityId = r.id;
         content.add(mesh);
       }
-      const wallMats = [...new Set(d.walls.map((w) => surface(w.material)))];
-      for (const layer of wallLayers(d, !isWalk))
+      const wallMats = [...new Set(d.walls.map((w) => surface(w.material)))],
+        view = isWalk ? "full" : (current.current.wallView ?? "auto"),
+        facings = wallFacings(d);
+      for (const layer of wallLayers(d, false, view === "low" ? LOW_WALL : undefined))
         for (const poly of layer.polygons) {
           const shape = new THREE.Shape(
             poly[0].map((p) => new THREE.Vector2(p[0], -p[1])),
@@ -1610,40 +1658,45 @@ export default function Scene3D(props: Props) {
           geo.rotateX(-Math.PI / 2);
           geo.translate(0, layer.bottom, 0);
           geo.clearGroups();
-          const a = geo.attributes.position;
+          const a = geo.attributes.position,
+            owners: number[] = [],
+            bases: number[] = [];
           for (let i = 0; i < a.count; i += 3) {
             const p = {
               x: (a.getX(i) + a.getX(i + 1) + a.getX(i + 2)) / 3,
               y: (a.getZ(i) + a.getZ(i + 1) + a.getZ(i + 2)) / 3,
             };
             let best = 0,
+              owner = 0,
               dist = Infinity;
-            d.walls.forEach((w) => {
+            d.walls.forEach((w, k) => {
               const n = wallProject(d, w, p).dist;
               if (n < dist) {
                 dist = n;
+                owner = k;
                 best = wallMats.indexOf(surface(w.material));
               }
             });
+            owners.push(owner);
+            bases.push(best);
             const last = geo.groups.at(-1);
             if (last && last.materialIndex === best) last.count += 3;
             else geo.addGroup(i, 3, best);
           }
-          const mesh = new THREE.Mesh(geo, wallMats);
+          // Each finish has a see-through twin right after the solid ones.
+          const mesh = new THREE.Mesh(geo, [...wallMats, ...wallMats.map(ghostOf)]);
           mesh.castShadow = true;
           mesh.receiveShadow = true;
           mesh.userData.wallUnion = true;
+          mesh.userData.solidCount = wallMats.length;
+          wallMeshes.push({ mesh, d, facings, owners, bases, view, key: "" });
           content.add(mesh);
         }
-      const front = Math.max(0, ...d.vertices.map((v) => v.y)),
-        right = Math.max(0, ...d.vertices.map((v) => v.x));
       for (const o of d.openings) {
         const p = openingPose(d, o),
           w = d.walls.find((w) => w.id === o.wallId)!,
-          cut =
-            !isWalk &&
-            (wallPoints(d, w).every((p) => Math.abs(p.y - front) < 0.01) ||
-              wallPoints(d, w).every((p) => Math.abs(p.x - right) < 0.01));
+          // Low walls are cut below most openings: draw only thresholds.
+          cut = view === "low";
         const g = new THREE.Group();
         g.position.set(p.x, 0, p.y);
         g.rotation.y = -p.rotation;
@@ -1685,7 +1738,9 @@ export default function Scene3D(props: Props) {
             box(l, 0.018, 0.22, 0.05, dir * (lw - 0.08), 1, 0.043, brass);
             g.add(l);
           };
-          if (style === "double") {
+          if (cut) {
+            /* low walls: no leaves */
+          } else if (style === "double") {
             leaf(0, o.width / 2, false);
             leaf(o.width, o.width / 2, true);
           } else if (style === "garage") {
@@ -2180,6 +2235,11 @@ export default function Scene3D(props: Props) {
           hit.instanceId !== undefined
             ? hit.object.userData.instanceIds[hit.instanceId]
             : hit.object.userData.entityId;
+        if (
+          hit.object.userData.wallUnion &&
+          (hit.face?.materialIndex ?? 0) >= hit.object.userData.solidCount
+        )
+          continue; // a ghost wall: pick what is behind it
         if (hit.object.userData.wallUnion) {
           const p = { x: hit.point.x, y: hit.point.z },
             d = current.current.design;
@@ -2256,6 +2316,7 @@ export default function Scene3D(props: Props) {
         if (frameTimes.length > 240) frameTimes.shift();
       }
       frames++;
+      if (current.current.mode !== "walk") updateGhosts();
       if (current.current.mode === "walk") {
         camera.rotation.order = "YXZ";
         camera.rotation.set(walkPitch, walkYaw, 0);
@@ -2330,7 +2391,7 @@ export default function Scene3D(props: Props) {
   }, []);
   useEffect(() => {
     engine.current?.rebuild();
-  }, [props.design, props.elevation, props.below]);
+  }, [props.design, props.elevation, props.below, props.wallView]);
   useEffect(() => {
     engine.current?.rebuild();
   }, [props.customItems]);

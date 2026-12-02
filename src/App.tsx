@@ -78,6 +78,7 @@ import { designSeats, floorSeats } from "./seats";
 import { alignable, alignItems, distributeItems } from "./align";
 import { clock, SUN_MAX, SUN_MIN } from "./sun";
 import { REACH, elevationSVG, wallElevation } from "./elevation";
+import { LOW_WALL, WALL_VIEWS, WALL_VIEW_LABELS, isWallView, type WallView } from "./walls";
 import {
   addProject,
   deleteProject,
@@ -334,6 +335,11 @@ export default function App() {
     [search, setSearch] = useState(""),
     [view, setView] = useState<"plan" | "split" | "3d">("split"),
     [walk, setWalk] = useState<"orbit" | "walk">("orbit"),
+    // How walls show in orbit; a view preference kept in this browser.
+    [wallView, setWallView] = useState<WallView>(() => {
+      const v = localStorage.getItem("forma-wall-view");
+      return isWallView(v) ? v : "auto";
+    }),
     [presentation, setPresentation] = useState(false),
     [modal, setModal] = useState<
       "projects" | "compare" | "schedule" | "help" | "elevation" | null
@@ -1872,6 +1878,7 @@ export default function App() {
                   </span>
                 </div>
                 <Scene3D
+                  wallView={wallView}
                   design={design}
                   elevation={floors.elevation}
                   below={floors.below}
@@ -1935,6 +1942,33 @@ export default function App() {
                       <Footprints size={14} /> Walkthrough
                     </button>
                   </div>
+                  {walk === "orbit" && (
+                    <div className="scene-mode wall-views" role="group" aria-label="Walls">
+                      <span className="wall-views-label">Walls</span>
+                      {WALL_VIEWS.map((v) => (
+                        <button
+                          key={v}
+                          data-testid={`wall-view-${v}`}
+                          className={wallView === v ? "active" : ""}
+                          title={
+                            {
+                              auto: "Walls between you and the room turn see-through as you orbit",
+                              inner: "Inside walls see-through, outside walls solid",
+                              ghost: "Every wall see-through",
+                              low: `Every wall cut to ${LOW_WALL} m`,
+                              full: "Every wall solid",
+                            }[v]
+                          }
+                          onClick={() => {
+                            setWallView(v);
+                            localStorage.setItem("forma-wall-view", v);
+                          }}
+                        >
+                          {WALL_VIEW_LABELS[v]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <span className="scene-caption">
                     {walk === "orbit"
                       ? "Drag to orbit · Scroll to explore"

@@ -1201,7 +1201,9 @@ export function getWallSegments(d: Design, w: Wall) {
 }
 // Union horizontal wall strips into non-overlapping solids. Openings carve the
 // complete thickness; unioning each height band also resolves corners and T joins.
-export function wallLayers(d: Design, cutaway = false) {
+/** Wall solids as horizontal layers. `cutaway` lowers the front/right outer
+ * walls to a plinth; `cap` cuts every wall to that height. */
+export function wallLayers(d: Design, cutaway = false, cap?: number) {
   const front = Math.max(0, ...d.vertices.map((v) => v.y)),
     right = Math.max(0, ...d.vertices.map((v) => v.x));
   const slabs = d.walls
@@ -1210,7 +1212,9 @@ export function wallLayers(d: Design, cutaway = false) {
         ...s,
         w,
         top:
-          cutaway &&
+          cap !== undefined
+            ? Math.min(s.top, cap)
+            : cutaway &&
           (wallPoints(d, w).every((p) => Math.abs(p.y - front) < 0.01) ||
             wallPoints(d, w).every((p) => Math.abs(p.x - right) < 0.01))
             ? Math.min(s.top, 0.16)

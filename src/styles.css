@@ -3574,3 +3574,23 @@ th:last-child {
   height: auto;
   max-height: 62dvh;
 }
+
+/* Wall view switch in the 3D view */
+.wall-views {
+  align-items: center;
+}
+.wall-views-label {
+  font-size: 7px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: #a3ad94;
+  padding: 0 4px 0 5px;
+}
+@media (max-width: 720px) {
+  .wall-views-label {
+    display: none;
+  }
+  .wall-views button {
+    padding: 6px 5px;
+  }
+}

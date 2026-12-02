@@ -33,6 +33,7 @@ npm run verify:browser   # end-to-end Playwright run against a running app (FORM
 - `src/align.ts`: align/distribute selected furniture and lamps (rotated footprints); App's multi-selection panel calls it.
 - `src/sun.ts`: `sunAt(hour)` gives sun direction, colours and sky for `lighting.sunHour`; Scene3D applies it in `rebuild()`.
 - `src/elevation.ts`: one wall seen straight on (`wallElevation`: openings, furniture within `REACH`, wall lamps; `elevationSVG`). Pure; App shows it in the `elevation` modal.
+- `src/walls.ts`: 3D wall views. `wallFacings` (which walls are outside and which way they face) and `ghostWalls` (which walls are see-through for a camera). Scene3D re-tags wall-union triangles (solid finish or its ghost twin) only when that set changes.
 - `src/seats.ts`: seats per catalog item (`seatsOf`), per room and per design; plan labels, the space panel and the client sheet read it.
 - `src/stairs.ts`: every stair type as one local description (`stairSteps`, `stairHeightAt`, `stairOutline`, `stairPath`); 3D, plan symbol, floor opening and walking all read it. Add a stair type there, not in the renderers.
 
@@ -60,6 +61,7 @@ These live in their own localStorage keys so large data URLs do not bloat autosa
 | `forma-custom-catalog` | uploaded GLB catalog items             |
 | `forma-custom-materials` | uploaded texture finishes            |
 | `forma-underlay`       | plan image underlay (one per browser)  |
+| `forma-wall-view`      | 3D wall view: auto/inner/ghost/low/full (`walls.ts`) |
 
 Follow this pattern for new reference or asset data. Only put something in `Design` if it should be exported, validated, and undoable, and then extend `validateProject` and the tests too.
 
