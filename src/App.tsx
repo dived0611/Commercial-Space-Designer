@@ -1424,6 +1424,7 @@ export default function App() {
                     "Stairs",
                     "Garage",
                     "Laundry",
+                    "Balcony",
                     "People",
                     ...(customCatalog.some((c) => c.category === "Custom")
                       ? ["Custom"]

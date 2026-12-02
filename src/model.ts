@@ -5,6 +5,7 @@ import {
   CUSTOM_MATERIALS,
   MATERIALS,
   isPerson,
+  isRailing,
   isUncosted,
 } from "./catalog";
 import { isStair, stairHeightAt, stairKind, stairOutline } from "./stairs";
@@ -727,6 +728,7 @@ export function collisionWarnings(d: Design): Warning[] {
       const g = fs[j],
         a = furnitureSpan(f),
         b = furnitureSpan(g);
+      if (isRailing(f.catalogId) && isRailing(g.catalogId)) continue; // corners
       // A wall cabinet above a counter is not a clash: heights must overlap.
       if (a.top <= b.bottom + 0.005 || b.top <= a.bottom + 0.005) continue;
       const n = overlapDepth(poly, footprint(g));

@@ -13,6 +13,7 @@ import {
   OFFICE_IDS,
   GARAGE_IDS,
   LAUNDRY_IDS,
+  BALCONY_IDS,
   isPerson,
 } from "./catalog";
 import { isStair, stairKind, stairPath, stairSteps, type StairKind } from "./stairs";
@@ -422,6 +423,58 @@ function DimensionLine({ id, a, b, selected, size }: { id: string; a: Vec2; b: V
   );
 }
 /** People from above: shoulders and head (legs when seated, feet when walking). */
+/** Balcony slab and railings from above. */
+function BalconySymbol({ id, w, d, stroke }: { id: string; w: number; d: number; stroke: string }) {
+  if (id === "balconySlab")
+    return (
+      <>
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} fill="#e4e1d8" fillOpacity=".9" stroke={stroke} strokeWidth=".02" />
+        {Array.from({ length: Math.max(1, Math.floor(w / 0.3)) }, (_, i) => -w / 2 + (i + 1) * 0.3)
+          .filter((x) => x < w / 2 - 0.05)
+          .map((x) => (
+            <path key={x} d={`M${x} ${-d / 2} V${d / 2}`} stroke="#cbc6b8" strokeWidth=".008" />
+          ))}
+      </>
+    );
+  const glass = id === "glassRailing";
+  return (
+    <>
+      <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={glass ? "#cfe3e8" : "#9aa09a"} fillOpacity=".8" stroke={stroke} strokeWidth=".015" />
+      {glass
+        ? Array.from({ length: Math.max(1, Math.round(w / 1.0)) + 1 }, (_, i) => -w / 2 + (w * i) / Math.max(1, Math.round(w / 1.0))).map((x) => (
+            <circle key={x} cx={x} r=".035" fill="#6c765f" />
+          ))
+        : null}
+    </>
+  );
+}
+function BalconyGlyph({ id }: { id: string }) {
+  const edge = "#7d7f74";
+  if (id === "balconySlab")
+    return (
+      <>
+        <path d="M10 44l40-16 40 16-40 16Z" fill="#e4e1d8" stroke={edge} strokeWidth="1.2" />
+        <path d="M10 44v6l40 16 40-16v-6" fill="#c9c4b6" stroke={edge} strokeWidth="1.2" />
+      </>
+    );
+  if (id === "glassRailing")
+    return (
+      <>
+        <path d="M12 24h76v38H12Z" fill="#cfe3e8" fillOpacity=".7" stroke="#9fb9bf" strokeWidth="1.2" />
+        <path d="M50 24v38" stroke="#9fb9bf" strokeWidth="1.2" />
+        <path d="M10 22h80" stroke="#9aa09a" strokeWidth="4" strokeLinecap="round" />
+        <path d="M12 64h76" stroke="#9aa09a" strokeWidth="3" />
+      </>
+    );
+  return (
+    <>
+      <path d="M10 22h80M10 62h80" stroke="#3e4239" strokeWidth="3" />
+      {Array.from({ length: 13 }, (_, i) => 14 + i * 6).map((x) => (
+        <path key={x} d={`M${x} 22v40`} stroke="#3e4239" strokeWidth="1.5" />
+      ))}
+    </>
+  );
+}
 /** Garage and laundry from above. Fronts face +y (down the plan). */
 function GarageLaundrySymbol({ id, w, d, color, stroke }: { id: string; w: number; d: number; color: string; stroke: string }) {
   const sw = ".02";
@@ -1527,6 +1580,8 @@ export function ItemGlyph({
             </>
           )}
         </>
+      ) : BALCONY_IDS.has(id) ? (
+        <BalconyGlyph id={id} />
       ) : GARAGE_IDS.has(id) || LAUNDRY_IDS.has(id) ? (
         <GarageLaundryGlyph id={id} />
       ) : isPerson(id) ? (
@@ -2426,7 +2481,9 @@ export default function Plan(p: Props) {
                 strokeWidth=".025"
                 strokeDasharray={warning ? ".08 .04" : undefined}
               />
-              {GARAGE_IDS.has(id) || LAUNDRY_IDS.has(id) ? (
+              {BALCONY_IDS.has(id) ? (
+                <BalconySymbol id={id} w={s.width} d={s.depth} stroke={stroke} />
+              ) : GARAGE_IDS.has(id) || LAUNDRY_IDS.has(id) ? (
                 <GarageLaundrySymbol id={id} w={s.width} d={s.depth} color={f.color ?? c?.color ?? "#a7a08c"} stroke={stroke} />
               ) : isPerson(id) ? (
                 <PersonSymbol id={id} w={s.width} d={s.depth} color={f.color ?? c?.color ?? "#8a9a86"} stroke={stroke} />

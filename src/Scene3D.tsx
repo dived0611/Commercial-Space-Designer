@@ -8,7 +8,7 @@ import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/Buff
 import polygonClipping from "polygon-clipping";
 import { sunAt } from "./sun";
 import { LOW_WALL, ghostWalls, wallFacings, type WallFacing, type WallView } from "./walls";
-import { BED_BATH_IDS, CATALOG, GARDEN_IDS, KITCHEN_IDS, LIVING_IDS, MATERIALS, OFFICE_IDS, PEOPLE_IDS, WALL_DECOR_IDS, GARAGE_IDS, LAUNDRY_IDS } from "./catalog";
+import { BED_BATH_IDS, CATALOG, GARDEN_IDS, KITCHEN_IDS, LIVING_IDS, MATERIALS, OFFICE_IDS, PEOPLE_IDS, WALL_DECOR_IDS, GARAGE_IDS, LAUNDRY_IDS, BALCONY_IDS } from "./catalog";
 import { isStair, stairKind, stairSteps } from "./stairs";
 import {
   canOccupy,
@@ -657,6 +657,36 @@ export default function Scene3D(props: Props) {
           box(g, w * 0.4, 0.025, 0.06, 0, bottom + 0.02, d / 2 + 0.03, mat("#cfd2cc", 0.35, 0.5)); // pen tray
           for (const [x, y, col] of [[-0.5, 0.6, "#2f7fa8"], [-0.2, 0.45, "#b5562f"], [0.3, 0.7, "#3e4239"]] as const)
             box(g, 0.32, 0.012, 0.002, x, bottom + y, d / 2 + 0.004, mat(col, 0.6));
+        }
+      } else if (BALCONY_IDS.has(id)) {
+        const steel = mat("#9aa09a", 0.35, 0.55);
+        if (id === "balconySlab") {
+          // The top is the floor level; the slab hangs below it, with a
+          // drip edge and a slightly darker underside.
+          const t = 0.18;
+          box(g, w, t, d, 0, h - t / 2, 0, mat(c.color, 0.85), 0.01);
+          box(g, w - 0.02, 0.01, d - 0.02, 0, h + 0.002, 0, mat("#cfc9bb", 0.7)); // tiles
+          box(g, w + 0.03, 0.03, 0.03, 0, h - t + 0.01, d / 2, mat("#c2bdb0", 0.9));
+        } else if (id === "glassRailing") {
+          const glass = mat(c.color, 0.06, 0.1);
+          glass.transparent = true;
+          glass.opacity = 0.32;
+          glass.depthWrite = false;
+          const n = Math.max(1, Math.round(w / 1.0));
+          for (let i = 0; i < n; i++) {
+            const pw = w / n;
+            box(g, pw - 0.02, h - 0.12, 0.012, -w / 2 + pw * (i + 0.5), (h - 0.12) / 2 + 0.06, 0, glass);
+            for (const s2 of [-1, 1]) box(g, 0.05, 0.04, 0.03, -w / 2 + pw * (i + 0.5) + s2 * (pw / 2 - 0.12), 0.1, 0, steel); // clamps
+          }
+          box(g, w, 0.04, 0.05, 0, 0.03, 0, steel); // base channel
+          cyl(g, 0.022, 0.022, w, 0, h - 0.02, 0, steel).rotation.z = Math.PI / 2; // handrail
+        } else if (id === "steelRailing") {
+          const bar = mat(c.color, 0.45, 0.4),
+            n = Math.max(2, Math.round(w / 0.11));
+          box(g, w, 0.04, d, 0, h - 0.02, 0, bar);
+          box(g, w, 0.03, d * 0.7, 0, 0.08, 0, bar);
+          for (let i = 0; i <= n; i++) box(g, 0.016, h - 0.1, 0.016, -w / 2 + (w * i) / n, (h - 0.1) / 2 + 0.06, 0, bar);
+          for (const x of [-1, 1]) box(g, 0.05, h, 0.05, x * (w / 2 - 0.025), h / 2, 0, bar);
         }
       } else if (GARAGE_IDS.has(id) || LAUNDRY_IDS.has(id)) {
         const steel = mat("#9aa09a", 0.4, 0.5),

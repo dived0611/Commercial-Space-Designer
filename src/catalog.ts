@@ -459,6 +459,21 @@ CATALOG.push(
   laundry("ironingBoard", "Ironing board", [1.3, 0.38, 0.9], 6500, "#c9d3d8", "Folding / steam iron"),
   laundry("laundryBasket", "Laundry basket", [0.5, 0.35, 0.55], 3500, "#c9a77b", "Woven / folded towels"),
 );
+// Balcony: a slab whose top is the floor level (it is flat, so things stand
+// on it without clashing) and railings that run along their width.
+const balcony = (id: string, name: string, [width, depth, height]: [number, number, number], price: number, color: string, description: string): CatalogItem => ({
+  id, name, category: "Balcony", width, depth, height, price, color, description,
+});
+CATALOG.push(
+  balcony("balconySlab", "Balcony slab", [3.0, 1.5, 0.02], 210000, "#d9d6cc", "Precast concrete / place outside a wall"),
+  balcony("glassRailing", "Glass railing", [2.0, 0.08, 1.05], 68000, "#bfd7dc", "Frameless glass / steel handrail"),
+  balcony("steelRailing", "Steel railing", [2.0, 0.06, 1.05], 42000, "#3e4239", "Vertical bars / flat handrail"),
+);
+export const BALCONY_IDS = new Set(
+  CATALOG.filter((c) => c.category === "Balcony").map((c) => c.id),
+);
+/** Railings join at corners, so two railings never clash. */
+export const isRailing = (id: string) => id === "glassRailing" || id === "steelRailing";
 export const GARAGE_IDS = new Set(
   CATALOG.filter((c) => c.category === "Garage").map((c) => c.id),
 );
