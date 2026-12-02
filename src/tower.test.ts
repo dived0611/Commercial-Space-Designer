@@ -11,6 +11,10 @@ import {
   MAX_FLOORS,
   repeatLevel,
   validateDesign,
+  liftOpenings,
+  floorOpenings,
+  stairOpenings,
+  polygonArea,
 } from "./model";
 
 const cafe = () => {
@@ -56,5 +60,16 @@ describe("towers", () => {
 
   it("refuses to go past the floor limit", () => {
     expect(() => repeatLevel(cafe(), GROUND, 60)).toThrow(/Limit: 60 floors/);
+  });
+
+  it("an elevator opens the floor above, so repeated floors form one shaft", () => {
+    const d = cafe();
+    d.furniture.push({ id: "lift", catalogId: "elevator", x: 8.5, y: 6.5, rotation: 0, height: 3.13 });
+    expect(validateDesign(d)).toEqual([]);
+    expect(liftOpenings(d)).toHaveLength(1);
+    expect(polygonArea(liftOpenings(d)[0])).toBeCloseTo(2.0 * 2.2);
+    expect(floorOpenings(d).length).toBe(stairOpenings(d).length + 1);
+    const t = repeatLevel(d, GROUND, 3);
+    for (const id of levelIds(t)) expect(liftOpenings(levelView(t, id))).toHaveLength(1);
   });
 });

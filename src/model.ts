@@ -4,6 +4,7 @@ import {
   CUSTOM_CATALOG,
   CUSTOM_MATERIALS,
   MATERIALS,
+  isElevator,
   isPerson,
   isRailing,
   isUncosted,
@@ -280,6 +281,11 @@ export const stairOpenings = (d: Design) =>
         y: f.y + p.x * s + p.y * c,
       }));
     });
+/** Footprints of the lift shafts on a floor: openings in the floor above. */
+export const liftOpenings = (d: Design) =>
+  d.furniture.filter((f) => isElevator(f.catalogId)).map((f) => footprint(f));
+/** Every hole a floor cuts in the slab above it: stairs and lift shafts. */
+export const floorOpenings = (d: Design) => [...stairOpenings(d), ...liftOpenings(d)];
 /** Thickness of a floor slab (its top is the floor level). */
 export const FLOOR_SLAB = 0.13;
 /** Tallest wall on a floor (3 m when it has none). */

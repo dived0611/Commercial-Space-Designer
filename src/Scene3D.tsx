@@ -24,7 +24,7 @@ import {
   windowStyle,
   curtainPosts,
   stairAt,
-  stairOpenings,
+  floorOpenings,
   furnitureSize,
   openingPose,
   pointInside,
@@ -1404,6 +1404,24 @@ export default function Scene3D(props: Props) {
             box(g, 0.16, 0.018, 0.025, x, h - 0.12, -0.15 - bodyD / 2 - 0.025, brass);
           }
         }
+      } else if (id === "elevator") {
+        // Shaft: three concrete walls and a front with steel double doors.
+        const shaft = mat(c.color, 0.9),
+          steel = mat("#c8ccc8", 0.25, 0.7),
+          t = 0.15,
+          door = 1.0,
+          dh = 2.1;
+        box(g, w, h, t, 0, h / 2, -d / 2 + t / 2, shaft);
+        for (const x of [-1, 1]) box(g, t, h, d, x * (w / 2 - t / 2), h / 2, 0, shaft);
+        const side = (w - door) / 2;
+        for (const x of [-1, 1]) box(g, side, h, t, x * (door / 2 + side / 2), h / 2, d / 2 - t / 2, shaft);
+        box(g, door, h - dh, t, 0, dh + (h - dh) / 2, d / 2 - t / 2, shaft);
+        for (const x of [-1, 1]) box(g, door / 2 - 0.006, dh, 0.03, x * (door / 4), dh / 2, d / 2 - t / 2, steel);
+        box(g, door + 0.1, 0.05, 0.05, 0, dh + 0.025, d / 2 - t / 2 + 0.02, steel); // frame head
+        for (const x of [-1, 1]) box(g, 0.05, dh, 0.05, x * (door / 2 + 0.025), dh / 2, d / 2 - t / 2 + 0.02, steel);
+        box(g, 0.3, 0.1, 0.02, 0, dh + 0.2, d / 2 + 0.005, mat("#1f2120", 0.3)); // floor indicator
+        box(g, 0.08, 0.16, 0.02, door / 2 + 0.2, 1.1, d / 2 + 0.005, steel); // call button
+        box(g, w - 2 * t, 0.04, d - 2 * t, 0, 0.02, 0, mat("#8f8a80", 0.6)); // cabin floor
       } else if (isStair(id)) {
         // Every stair type is built from the same step list (stairs.ts) as
         // its plan symbol, floor opening and walking height. Local plan y is
@@ -1608,7 +1626,7 @@ export default function Scene3D(props: Props) {
       // Each floor's slab is opened over the stairs of the floor below it.
       const below = current.current.below ?? [];
       shadowedLamps = 0; // the edited floor's lamps get shadows first
-      const openingsFrom = (x?: Design) => (x ? stairOpenings(x) : []);
+      const openingsFrom = (x?: Design) => (x ? floorOpenings(x) : []);
       buildLevel(d, content, isWalk, openingsFrom(below.at(-1)?.design));
       below.forEach((b, i) => {
         const g = new THREE.Group();
@@ -2182,7 +2200,7 @@ export default function Scene3D(props: Props) {
           const level = new THREE.Group();
           level.name = f.name;
           level.position.y = f.elevation;
-          buildLevel(f.design, level, true, i > 0 ? stairOpenings(floors[i - 1].design) : []);
+          buildLevel(f.design, level, true, i > 0 ? floorOpenings(floors[i - 1].design) : []);
           root.add(level);
         });
         // Lamps do not translate between apps; instanced furniture becomes

@@ -243,7 +243,21 @@ CATALOG.push(
     color: "#b9976d",
     description: "Steel column / oak treads / round opening",
   },
+  {
+    // A lift shaft one storey tall (set to floor-to-floor when placed); it
+    // opens the floor above, so repeated floors make one continuous shaft.
+    id: "elevator",
+    name: "Elevator",
+    category: "Stairs",
+    width: 2.0,
+    depth: 2.2,
+    height: 3,
+    price: 3800000,
+    color: "#cfcac0",
+    description: "8 persons / shaft and doors / opens the floor above",
+  },
 );
+export const isElevator = (id: string) => id === "elevator";
 
 // Kitchen: fronts face +z (the plan's "down" at rotation 0); worktops at 0.9 m
 // so base units, sink, range and dishwasher line up in a run.

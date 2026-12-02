@@ -11,6 +11,7 @@ import {
   WALL_DECOR_IDS,
   GARDEN_IDS,
   OFFICE_IDS,
+  isElevator,
   GARAGE_IDS,
   LAUNDRY_IDS,
   BALCONY_IDS,
@@ -59,6 +60,7 @@ import {
   roomFloorMaterial,
   floorToFloor,
   stairOpenings,
+  liftOpenings,
   uid,
   wallArc,
   wallLength,
@@ -1599,6 +1601,13 @@ export function ItemGlyph({
         <BedBathGlyph id={id} />
       ) : KITCHEN_IDS.has(id) ? (
         <KitchenGlyph id={id} />
+      ) : id === "elevator" ? (
+        <>
+          <path d="M30 8h40v62H30Z" fill="#e4e0d6" stroke="#7d7f74" strokeWidth="1.2" />
+          <path d="M40 30h20v40H40Z" fill="#c8ccc8" stroke="#7d7f74" strokeWidth="1" />
+          <path d="M50 30v40" stroke="#7d7f74" strokeWidth="1" />
+          <path d="M44 20l6-6 6 6M44 22h12" fill="none" stroke="#3e4239" strokeWidth="1.5" />
+        </>
       ) : isStair(id) ? (
         <StairGlyph kind={stairKind(id)!} />
       ) : id === "rug" ? (
@@ -1866,7 +1875,7 @@ export default function Plan(p: Props) {
             ? Math.round(((Math.atan2(-face.nx, face.ny) * 180) / Math.PI) * 100) / 100
             : 0,
           // A staircase rises exactly to the floor above.
-          ...(isStair(p.placeId) ? { height: floorToFloor(p.design) } : {}),
+          ...(isStair(p.placeId) || isElevator(p.placeId) ? { height: floorToFloor(p.design) } : {}),
         };
       d.furniture.push(f);
       if (apply(d)) {
@@ -2281,6 +2290,18 @@ export default function Plan(p: Props) {
                 </g>
               );
             })}
+            {liftOpenings(p.ghost).map((poly, i) => {
+              const c = polygonCentroid(poly);
+              return (
+                <g key={`lift-${i}`} pointerEvents="none" data-testid="lift-opening">
+                  <polygon points={poly.map((q) => `${q.x},${q.y}`).join(" ")} fill="#f8f8f2" stroke="#8c7a5c" strokeWidth=".025" strokeDasharray=".1 .06" />
+                  <path d={`M${poly[0].x} ${poly[0].y} L${poly[2].x} ${poly[2].y} M${poly[1].x} ${poly[1].y} L${poly[3].x} ${poly[3].y}`} stroke="#b5a585" strokeWidth=".012" />
+                  <text x={c.x} y={c.y} textAnchor="middle" fontSize=".16" fill="#6d5a3d" paintOrder="stroke" stroke="#f8f8f2" strokeWidth=".05">
+                    Lift shaft
+                  </text>
+                </g>
+              );
+            })}
           </g>
         )}
         {/* Above the opaque room floors so it stays visible, below walls so
@@ -2525,6 +2546,14 @@ export default function Plan(p: Props) {
                   color={f.color ?? c?.color ?? "#e4dccb"}
                   stroke={stroke}
                 />
+              ) : id === "elevator" ? (
+                <>
+                  {/* Shaft walls, the classic lift cross, and the doors at the front. */}
+                  <rect x={-s.width / 2} y={-s.depth / 2} width={s.width} height={s.depth} fill="#e4e0d6" stroke={stroke} strokeWidth=".03" />
+                  <rect x={-s.width / 2 + 0.15} y={-s.depth / 2 + 0.15} width={s.width - 0.3} height={s.depth - 0.3} fill="#f6f4ee" stroke={stroke} strokeWidth=".015" />
+                  <path d={`M${-s.width / 2 + 0.15} ${-s.depth / 2 + 0.15} L${s.width / 2 - 0.15} ${s.depth / 2 - 0.15} M${s.width / 2 - 0.15} ${-s.depth / 2 + 0.15} L${-s.width / 2 + 0.15} ${s.depth / 2 - 0.15}`} stroke="#9aa09a" strokeWidth=".015" />
+                  <rect x="-.5" y={s.depth / 2 - 0.16} width="1" height=".17" fill="#c8ccc8" stroke={stroke} strokeWidth=".012" />
+                </>
               ) : isStair(id) ? (
                 <StairSymbol
                   kind={stairKind(id)!}
