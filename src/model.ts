@@ -44,8 +44,13 @@ export const DOOR_STYLES: DoorStyle[] = ["single", "double", "glass", "sliding",
 /** Doors whose `angle` is an open fraction (90 = fully open), not a swing. */
 export const opensByFraction = (o: Opening) =>
   doorStyle(o) === "sliding" || doorStyle(o) === "garage";
-export type WindowStyle = "standard" | "picture" | "grid" | "round";
-export const WINDOW_STYLES: WindowStyle[] = ["standard", "picture", "grid", "round"];
+export type WindowStyle = "standard" | "picture" | "grid" | "round" | "curtain";
+export const WINDOW_STYLES: WindowStyle[] = ["standard", "picture", "grid", "round", "curtain"];
+/** Curtain wall: posts about every 1.2 m, as fractions of the width. */
+export const curtainPosts = (width: number) => {
+  const n = Math.max(1, Math.round(width / 1.2));
+  return Array.from({ length: n - 1 }, (_, i) => (i + 1) / n);
+};
 export const windowStyle = (o: Opening): WindowStyle =>
   o.type === "window" && WINDOW_STYLES.includes(o.style as WindowStyle)
     ? (o.style as WindowStyle)

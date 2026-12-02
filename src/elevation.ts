@@ -16,6 +16,7 @@ import {
   wallPointAt,
   wallProject,
   windowStyle,
+  curtainPosts,
   type Design,
   type Opening,
   type Vec2,
@@ -185,9 +186,12 @@ export function elevationSVG(e: Elevation, title = "") {
         parts.push(`<circle cx="${n(x + w / 2)}" cy="${n(top + h / 2)}" r="${n(r)}" fill="#cfe0e4" ${line}/>`);
       } else {
         parts.push(`<rect x="${n(x)}" y="${top}" width="${n(w)}" height="${n(h)}" fill="#cfe0e4" ${line}/>`);
-        const posts = style === "picture" ? [] : style === "grid" ? [1 / 3, 2 / 3] : [1 / 2];
+        const posts =
+          style === "picture" ? [] : style === "grid" ? [1 / 3, 2 / 3] : style === "curtain" ? curtainPosts(o.width) : [1 / 2];
         for (const f of posts)
           parts.push(`<line x1="${n(x + w * f)}" y1="${top}" x2="${n(x + w * f)}" y2="${n(top + h)}" ${line}/>`);
+        if (style === "curtain")
+          parts.push(`<line x1="${n(x)}" y1="${Y(o.sill + Math.min(1.1, h / 2))}" x2="${n(x + w)}" y2="${Y(o.sill + Math.min(1.1, h / 2))}" ${line}/>`);
         if (style === "grid")
           for (const f of [1 / 3, 2 / 3])
             parts.push(`<line x1="${n(x)}" y1="${n(top + h * f)}" x2="${n(x + w)}" y2="${n(top + h * f)}" ${line}/>`);

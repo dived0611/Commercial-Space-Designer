@@ -22,6 +22,7 @@ import {
   nearestWallFace,
   slideOpen,
   windowStyle,
+  curtainPosts,
   stairAt,
   stairOpenings,
   furnitureSize,
@@ -1849,6 +1850,19 @@ export default function Scene3D(props: Props) {
             const pane = cyl(g, r, r, 0.014, o.width / 2, cy, 0, glass);
             pane.rotation.x = Math.PI / 2;
           } else {
+            if (style === "curtain") {
+              // Slim dark aluminium posts and a transom; tinted glass.
+              const alu = mat("#3e4239", 0.4, 0.5),
+                tint = mat("#9fb7bd", 0.08, 0.15);
+              tint.transparent = true;
+              tint.opacity = 0.34;
+              tint.depthWrite = false;
+              for (const f of [0, ...curtainPosts(o.width), 1])
+                box(g, 0.05, o.height, 0.12, o.width * f, cy, 0, alu);
+              for (const y of [o.sill + 0.03, o.sill + Math.min(1.1, o.height / 2), o.sill + o.height - 0.03])
+                box(g, o.width, 0.05, 0.1, o.width / 2, y, 0, alu);
+              box(g, o.width, o.height, 0.014, o.width / 2, cy, 0, tint);
+            } else {
             const posts =
               style === "picture"
                 ? [0, o.width]
@@ -1861,9 +1875,11 @@ export default function Scene3D(props: Props) {
               for (const y of [o.sill + o.height / 3, o.sill + (2 * o.height) / 3])
                 box(g, o.width, 0.025, 0.06, o.width / 2, y, 0, frame);
             box(g, o.width, o.height, 0.014, o.width / 2, cy, 0, glass);
+            }
           }
-          for (const y of [o.sill, o.sill + o.height])
-            box(g, o.width + 0.06, 0.055, 0.12, o.width / 2, y, 0, stone);
+          if (style !== "curtain")
+            for (const y of [o.sill, o.sill + o.height])
+              box(g, o.width + 0.06, 0.055, 0.12, o.width / 2, y, 0, stone);
         }
         g.traverse((obj) => (obj.userData.entityId = o.id));
         content.add(g);

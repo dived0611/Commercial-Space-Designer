@@ -52,6 +52,7 @@ import {
   nearestWallFace,
   storeyHeight,
   windowStyle,
+  curtainPosts,
   polygonCentroid,
   projectPoint,
   slideOpen,
@@ -2442,7 +2443,14 @@ export default function Plan(p: Props) {
                   />
                   {/* Mullions: centre post, thirds for a grid, none for a
                       picture window; a round window shows its circle. */}
-                  {(windowStyle(o) === "grid" ? [r / 3, (2 * r) / 3] : windowStyle(o) === "standard" ? [r / 2] : []).map((x) => (
+                  {(windowStyle(o) === "grid"
+                    ? [r / 3, (2 * r) / 3]
+                    : windowStyle(o) === "standard"
+                      ? [r / 2]
+                      : windowStyle(o) === "curtain"
+                        ? curtainPosts(r).map((f) => f * r)
+                        : []
+                  ).map((x) => (
                     <line key={x} x1={x} x2={x} y1="-.09" y2=".09" stroke="#87a4a4" strokeWidth=".025" />
                   ))}
                   {windowStyle(o) === "round" && (
