@@ -101,6 +101,7 @@ import {
   deleteEntities,
   designQuantities,
   doorStyle,
+  opensByFraction,
   detectRooms,
   dimensionLabel,
   distance,
@@ -2417,7 +2418,7 @@ export default function App() {
                   </>
                 ) : (
                   <>
-                    <div className="door-styles" role="group" aria-label="Door style">
+                    <div className="door-styles five" role="group" aria-label="Door style">
                       {DOOR_STYLES.map((s) => (
                         <button
                           key={s}
@@ -2428,14 +2429,22 @@ export default function App() {
                               const o = d.openings.find((o) => o.id === selectedOpening.id)!;
                               if (s === "single") delete o.style;
                               else o.style = s;
+                              if (s === "garage") {
+                                // Wide, and shut to start with (angle = open fraction).
+                                const host = d.walls.find((w) => w.id === o.wallId)!,
+                                  room = wallLength(d, host) - 0.05 - o.offset;
+                                o.width = Math.max(o.width, Math.min(2.5, Math.floor(room * 100) / 100));
+                                o.height = Math.min(Math.max(o.height, 2.1), host.height);
+                                o.angle = 0;
+                              }
                             })
                           }
                         >
-                          {{ single: "Single", double: "Double", glass: "Glass", sliding: "Sliding" }[s]}
+                          {{ single: "Single", double: "Double", glass: "Glass", sliding: "Sliding", garage: "Garage" }[s]}
                         </button>
                       ))}
                     </div>
-                    {doorStyle(selectedOpening) === "sliding" ? (
+                    {opensByFraction(selectedOpening) ? (
                       <Range
                         label="Open"
                         value={slideOpen(selectedOpening)}

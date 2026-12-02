@@ -9,6 +9,8 @@ import {
   doorClear,
   doorLeaves,
   doorRegions,
+  doorToPlan,
+  garageSide,
   exportSVG,
   importProject,
   exportProject,
@@ -95,5 +97,43 @@ describe("door styles", () => {
   it("exports each style in the SVG plan", () => {
     expect((exportSVG(wallWithDoor("double", 90)).match(/ A0\.6 0\.6 /g) ?? []).length).toBe(2);
     expect(exportSVG(wallWithDoor("sliding", 45))).toContain('stroke-dasharray=".05 .04"');
+  });
+
+  it("garage door rises overhead: walkable once above head height", () => {
+    const shut = wallWithDoor("garage", 0);
+    expect(doorLeaves(shut.openings[0])).toEqual([]);
+    expect(doorRegions(shut, shut.openings[0])).toEqual([]);
+    expect(doorClear(shut.openings[0])).toBeNull();
+    expect(through(shut, 2.6)).toBe(false);
+    // 2.1 m door: 80% open leaves 1.68 m, still too low; fully open passes.
+    expect(through(wallWithDoor("garage", 72), 2.6)).toBe(false);
+    const open = wallWithDoor("garage", 90);
+    expect(doorClear(open.openings[0])).toEqual([0, 1.2]);
+    expect(through(open, 2.6)).toBe(true);
+    expect(exportSVG(open)).toContain('stroke-dasharray=".08 .05"');
+    const p = createExample("blank");
+    p.designs[0] = open;
+    p.activeDesignId = open.id;
+    expect(importProject(exportProject(p)).designs[0].openings[0].style).toBe("garage");
+  });
+
+  it("garage door opens toward the room, whichever way the wall was drawn", () => {
+    for (const reversed of [false, true]) {
+      let d = createExample("blank").designs[0];
+      const pts = [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 5 }, { x: 0, y: 5 }];
+      for (let i = 0; i < 4; i++) {
+        const [a, b] = [pts[i], pts[(i + 1) % 4]];
+        d = addWall(d, reversed ? b : a, reversed ? a : b);
+      }
+      d = clone(d);
+      const wall = d.walls.find((w) => {
+        const [a, b] = [d.vertices.find((v) => v.id === w.a)!, d.vertices.find((v) => v.id === w.b)!];
+        return a.y === 5 && b.y === 5;
+      })!;
+      d.openings.push({ id: "g", wallId: wall.id, type: "door", offset: 1, width: 2.5, height: 2.2, sill: 0, angle: 90, style: "garage" });
+      const room = garageSide(checked(d), d.openings[0]),
+        inward = doorToPlan(d, d.openings[0])({ x: 1.25, y: room * 1 });
+      expect(inward.y).toBeLessThan(5); // the run is inside the 6 x 5 room
+    }
   });
 });

@@ -38,8 +38,11 @@ export type Opening = {
   /** Door or window style; absent = "single" door / "standard" window. */
   style?: DoorStyle | WindowStyle;
 };
-export type DoorStyle = "single" | "double" | "glass" | "sliding";
-export const DOOR_STYLES: DoorStyle[] = ["single", "double", "glass", "sliding"];
+export type DoorStyle = "single" | "double" | "glass" | "sliding" | "garage";
+export const DOOR_STYLES: DoorStyle[] = ["single", "double", "glass", "sliding", "garage"];
+/** Doors whose `angle` is an open fraction (90 = fully open), not a swing. */
+export const opensByFraction = (o: Opening) =>
+  doorStyle(o) === "sliding" || doorStyle(o) === "garage";
 export type WindowStyle = "standard" | "picture" | "grid" | "round";
 export const WINDOW_STYLES: WindowStyle[] = ["standard", "picture", "grid", "round"];
 export const windowStyle = (o: Opening): WindowStyle =>
@@ -627,7 +630,7 @@ export function openingPose(d: Design, o: Opening) {
  * style once for the plan, 3D, clearance checks and walking. */
 export const doorStyle = (o: Opening): DoorStyle =>
   DOOR_STYLES.includes(o.style as DoorStyle) ? (o.style as DoorStyle) : "single";
-/** Sliding door: open fraction 0..1 (angle 90 = fully open). */
+/** Sliding or garage door: open fraction 0..1 (angle 90 = fully open). */
 export const slideOpen = (o: Opening) => Math.min(1, Math.max(0, o.angle / 90));
 /** Swinging leaves as hinge -> tip segments (none for a sliding door). */
 export function doorLeaves(o: Opening): { hinge: Vec2; tip: Vec2 }[] {
@@ -635,6 +638,7 @@ export function doorLeaves(o: Opening): { hinge: Vec2; tip: Vec2 }[] {
     w = o.width;
   switch (doorStyle(o)) {
     case "sliding":
+    case "garage":
       return [];
     case "double":
       return [
@@ -663,6 +667,7 @@ export function doorRegions(d: Design, o: Opening): Vec2[][] {
       })].map(toPlan);
   switch (doorStyle(o)) {
     case "sliding":
+    case "garage": // rises overhead: no floor clearance needed
       return [];
     case "double":
       return [sector({ x: 0, y: 0 }, o.width / 2, 0), sector({ x: o.width, y: 0 }, o.width / 2, Math.PI / 2)];
@@ -676,7 +681,19 @@ export function doorClear(o: Opening): [number, number] | null {
     const f = slideOpen(o);
     return f > 0 ? [o.width * (1 - f), o.width] : null;
   }
+  // A garage door is passable once it has risen above head height.
+  if (doorStyle(o) === "garage")
+    return o.height * slideOpen(o) >= 1.9 ? [0, o.width] : null;
   return o.angle >= 55 ? [0, o.width] : null;
+}
+/** Which side of its wall (local +y = 1, -y = -1) a garage door opens to:
+ * the side with a room, so the overhead run is inside. */
+export function garageSide(d: Design, o: Opening): 1 | -1 {
+  const p = doorToPlan(d, o)({ x: o.width / 2, y: 0.6 }),
+    q = doorToPlan(d, o)({ x: o.width / 2, y: -0.6 }),
+    rooms = detectRooms(d),
+    inside = (v: Vec2) => rooms.some((r) => pointInside(v, r.points));
+  return inside(p) || !inside(q) ? 1 : -1;
 }
 export type Warning = {
   ids: string[];
@@ -1456,13 +1473,18 @@ export function designQuantities(d: Design) {
   };
 }
 /** Door symbol for the SVG export, in the opening's local frame. */
-function doorSVG(o: Opening) {
+function doorSVG(o: Opening, side: 1 | -1 = 1) {
   const w = o.width,
     style = doorStyle(o),
     stroke = `fill="none" stroke="#799079" stroke-width=".025"`;
   if (style === "sliding") {
     const shift = w * slideOpen(o);
     return `<line x1="${-shift}" y1=".14" x2="${w - shift}" y2=".14" stroke="#799079" stroke-width=".05"/><line x1="${-w}" y1=".2" x2="${w}" y2=".2" stroke="#799079" stroke-width=".01" stroke-dasharray=".05 .04"/>`;
+  }
+  if (style === "garage") {
+    const run = o.height * slideOpen(o),
+      s = side;
+    return `<line x1="0" y1="${0.14 * s}" x2="${w}" y2="${0.14 * s}" stroke="#799079" stroke-width=".04"/>${run > 0 ? `<rect x="0" y="${s > 0 ? 0.14 : -0.14 - run}" width="${w}" height="${run}" fill="none" stroke="#799079" stroke-width=".012" stroke-dasharray=".08 .05"/>` : ""}`;
   }
   if (style === "double") {
     const r = w / 2;
@@ -1522,7 +1544,7 @@ export function exportSVG(d: Design) {
       .map((o) => {
         const p = openingPose(d, o),
           rotation = (p.rotation * 180) / Math.PI;
-        return `<g data-id="${o.id}" transform="translate(${p.x} ${p.y}) rotate(${rotation})"><rect x="0" y="-.12" width="${o.width}" height=".24" fill="#faf9f5" stroke="#779394" stroke-width=".025"/>${o.type === "door" ? doorSVG(o) : `<line x1="0" y1="0" x2="${o.width}" y2="0" stroke="#779394" stroke-width=".04"/>`}</g>`;
+        return `<g data-id="${o.id}" transform="translate(${p.x} ${p.y}) rotate(${rotation})"><rect x="0" y="-.12" width="${o.width}" height=".24" fill="#faf9f5" stroke="#779394" stroke-width=".025"/>${o.type === "door" ? doorSVG(o, doorStyle(o) === "garage" ? garageSide(d, o) : 1) : `<line x1="0" y1="0" x2="${o.width}" y2="0" stroke="#779394" stroke-width=".04"/>`}</g>`;
       })
       .join("") +
     d.furniture

@@ -3491,3 +3491,10 @@ th:last-child {
 .door-styles.sun-modes button {
   white-space: nowrap;
 }
+.door-styles.five {
+  grid-template-columns: repeat(5, 1fr);
+}
+.door-styles.five button {
+  padding: 0 2px;
+  font-size: 9px;
+}

@@ -46,6 +46,7 @@ import {
   openingPose,
   doorLeaves,
   doorStyle,
+  garageSide,
   lightKind,
   nearestWallFace,
   storeyHeight,
@@ -111,14 +112,32 @@ function DoorSymbol({
   o,
   wallThickness,
   selected,
+  side = 1,
 }: {
   o: Opening;
   wallThickness: number;
   selected: boolean;
+  /** Garage door: the room's side of the wall (local +y = 1). */
+  side?: 1 | -1;
 }) {
   const w = o.width,
     leaf = selected ? "#d68a53" : "#789075",
     style = doorStyle(o);
+  if (style === "garage") {
+    // Shut: a line at the inside face. Open: the panel's overhead run, dashed.
+    // `side` puts both on the room's side of the wall.
+    const y = side * (wallThickness / 2 + 0.03),
+      run = o.height * slideOpen(o);
+    return (
+      <>
+        {run > 0 && (
+          <rect x="0" y={side > 0 ? y : y - run} width={w} height={run} fill="none" stroke="#9ca58e" strokeWidth=".014" strokeDasharray=".08 .05" data-testid="garage-door-run" />
+        )}
+        <rect x="0" y={y - 0.02} width={w} height=".04" fill={selected ? "#f3d9c4" : "#dfe6d6"} stroke={leaf} strokeWidth=".02" />
+        <path d={`M${w / 2} ${y + side * 0.3} v${-side * 0.2}`} fill="none" stroke="#9ca58e" strokeWidth=".015" />
+      </>
+    );
+  }
   if (style === "sliding") {
     const shift = w * slideOpen(o),
       y = wallThickness / 2 + 0.035;
@@ -2347,7 +2366,7 @@ export default function Plan(p: Props) {
                 strokeWidth=".02"
               />
               {o.type === "door" ? (
-                <DoorSymbol o={o} wallThickness={w.thickness} selected={selected} />
+                <DoorSymbol o={o} wallThickness={w.thickness} selected={selected} side={doorStyle(o) === "garage" ? garageSide(p.design, o) : 1} />
               ) : (
                 <>
                   <line

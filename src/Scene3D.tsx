@@ -16,6 +16,7 @@ import {
   roomFloorMaterial,
   FLOOR_SLAB,
   doorStyle,
+  garageSide,
   lightKind,
   nearestWallFace,
   slideOpen,
@@ -1659,6 +1660,31 @@ export default function Scene3D(props: Props) {
           if (style === "double") {
             leaf(0, o.width / 2, false);
             leaf(o.width, o.width / 2, true);
+          } else if (style === "garage") {
+            // Sectional door on the +z face: the shut part hangs from the
+            // top, the open part runs flat under the head on two tracks.
+            const f = slideOpen(o),
+              side = garageSide(d, o),
+              z = side * (w.thickness / 2 + 0.04),
+              white = mat("#e9e8e2", 0.5, 0.1),
+              shut = o.height * (1 - f),
+              run = o.height * f,
+              rib = (len: number) => Math.max(1, Math.round(len / 0.5));
+            if (shut > 0.01) {
+              box(g, o.width, shut, 0.04, o.width / 2, o.height - shut / 2, z, white);
+              const n = rib(shut);
+              for (let i = 1; i < n; i++) box(g, o.width - 0.04, 0.012, 0.012, o.width / 2, o.height - (shut * i) / n, z + side * 0.022, mat("#cfcdc4", 0.6));
+              box(g, 0.5, 0.04, 0.03, o.width / 2, o.height - shut + 0.12, z + side * 0.035, dark); // handle
+            }
+            if (run > 0.01) {
+              box(g, o.width, 0.04, run, o.width / 2, o.height + 0.02, z + (side * run) / 2, white);
+              const n = rib(run);
+              for (let i = 1; i < n; i++) box(g, o.width - 0.04, 0.012, 0.012, o.width / 2, o.height - 0.002, z + (side * run * i) / n, mat("#cfcdc4", 0.6));
+            }
+            for (const x of [-0.03, o.width + 0.03]) {
+              box(g, 0.035, o.height, 0.05, x, o.height / 2, z, dark); // side tracks
+              box(g, 0.035, 0.05, o.height + 0.1, x, o.height + 0.04, z + (side * o.height) / 2, dark); // ceiling tracks
+            }
           } else if (style === "sliding") {
             // Panel on the +z face, slid toward -x along a top track.
             const shift = o.width * slideOpen(o),
