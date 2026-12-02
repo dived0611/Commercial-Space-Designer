@@ -3550,3 +3550,27 @@ th:last-child {
   color: #6c765f;
   background: #fbfbf7;
 }
+
+/* Wall elevation */
+.elevation-button {
+  width: 100%;
+  justify-content: center;
+  margin: 4px 0 14px;
+}
+.elevation-actions {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0 12px;
+}
+.elevation-view {
+  border: 1px solid #e0e9d0;
+  border-radius: 8px;
+  background: #fbfbf7;
+  overflow: auto;
+}
+.elevation-view svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 62dvh;
+}

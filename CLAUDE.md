@@ -32,6 +32,7 @@ npm run verify:browser   # end-to-end Playwright run against a running app (FORM
 - `src/library.ts`: the project library (every project on this device): open/save/add/duplicate/delete, legacy `forma-project` migration. App autosaves through `saveProject`.
 - `src/align.ts`: align/distribute selected furniture and lamps (rotated footprints); App's multi-selection panel calls it.
 - `src/sun.ts`: `sunAt(hour)` gives sun direction, colours and sky for `lighting.sunHour`; Scene3D applies it in `rebuild()`.
+- `src/elevation.ts`: one wall seen straight on (`wallElevation`: openings, furniture within `REACH`, wall lamps; `elevationSVG`). Pure; App shows it in the `elevation` modal.
 - `src/seats.ts`: seats per catalog item (`seatsOf`), per room and per design; plan labels, the space panel and the client sheet read it.
 - `src/stairs.ts`: every stair type as one local description (`stairSteps`, `stairHeightAt`, `stairOutline`, `stairPath`); 3D, plan symbol, floor opening and walking all read it. Add a stair type there, not in the renderers.
 
@@ -84,6 +85,6 @@ Follow this pattern for new reference or asset data. Only put something in `Desi
    - ~~Stairs + floor openings~~ (done: `stair` catalog item; `stairOpenings()` cuts the slab above in Scene3D and is drawn in the upper plan's ghost; walking up/down stairs: `stairAt()` + `canWalk(..., below)` in model, floor switch via Scene3D `onLevelChange`; next: re-centre camera on floor switch)
 2. ~~Persistent dimension annotations and a measure tool on the plan~~ (done: `Design.dimensions` per floor, `dimension` tool)
 3. DXF export (reuse the `exportSVG` geometry)
-4. Elevation/section views derived from `wallLayers`
+4. ~~Elevation views~~ (done: `elevation.ts`, `wallElevation` + `elevationSVG`, opened from the wall inspector; sections still to do)
 5. Printable PDF sheet (plan + title block + render + cost summary)
 6. ~~Seat count / occupancy density per room~~ (done: `seats.ts`)

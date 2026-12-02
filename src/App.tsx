@@ -35,6 +35,8 @@ import {
   AlignStartVertical,
   AlignVerticalDistributeCenter,
   MoveHorizontal,
+  Download,
+  FlipHorizontal2,
   Ruler,
   Leaf,
   Lightbulb,
@@ -75,6 +77,7 @@ import { clientSheetHTML } from "./sheet";
 import { designSeats, floorSeats } from "./seats";
 import { alignable, alignItems, distributeItems } from "./align";
 import { clock, SUN_MAX, SUN_MIN } from "./sun";
+import { REACH, elevationSVG, wallElevation } from "./elevation";
 import {
   addProject,
   deleteProject,
@@ -333,8 +336,10 @@ export default function App() {
     [walk, setWalk] = useState<"orbit" | "walk">("orbit"),
     [presentation, setPresentation] = useState(false),
     [modal, setModal] = useState<
-      "projects" | "compare" | "schedule" | "help" | null
+      "projects" | "compare" | "schedule" | "help" | "elevation" | null
     >(null),
+    // Wall elevation: which wall, and which side it is seen from (auto = room side).
+    [elevation, setElevation] = useState<{ wallId: string; side?: 1 | -1 }>({ wallId: "" }),
     [exportMenu, setExportMenu] = useState(false),
     [fitKey, setFitKey] = useState(0),
     [notice, setNotice] = useState(""),
@@ -2111,6 +2116,16 @@ export default function App() {
                 <span className="eyebrow">STRUCTURE / WALL</span>
                 <h2>Shape the space.</h2>
                 <p className="object-id">{selectedWall.id}</p>
+                <button
+                  className="outline-button elevation-button"
+                  data-testid="open-elevation"
+                  onClick={() => {
+                    setElevation({ wallId: selectedWall.id });
+                    setModal("elevation");
+                  }}
+                >
+                  <Eye size={15} /> Elevation (view the wall face on)
+                </button>
                 <NumberField
                   label="Wall length"
                   value={wallLength(design, selectedWall)}
@@ -3471,6 +3486,47 @@ export default function App() {
                   <Copy size={16} /> Duplicate current design
                 </button>
               </>
+            ) : modal === "elevation" ? (
+              (() => {
+                const wall = design.walls.find((w) => w.id === elevation.wallId);
+                if (!wall)
+                  return <p className="modal-intro">This wall no longer exists.</p>;
+                const e = wallElevation(design, wall.id, elevation.side),
+                  title = `${project.name} · ${levelName(base, activeLevel)} · ${wall.id}`,
+                  svg = elevationSVG(e, title);
+                return (
+                  <>
+                    <span className="eyebrow">WALL ELEVATION</span>
+                    <h1>
+                      {e.length.toFixed(2)} m × {e.height.toFixed(2)} m
+                    </h1>
+                    <p className="modal-intro">
+                      The wall seen straight on, with its doors and windows and
+                      everything within {REACH.toFixed(1)} m of it at its real
+                      height. {e.items.length} object{e.items.length === 1 ? "" : "s"} shown.
+                    </p>
+                    <div className="elevation-actions">
+                      <button
+                        className="outline-button"
+                        onClick={() => setElevation({ wallId: wall.id, side: e.side === 1 ? -1 : 1 })}
+                      >
+                        <FlipHorizontal2 size={15} /> Other side
+                      </button>
+                      <button
+                        className="outline-button"
+                        onClick={() => download(`elevation-${wall.id}.svg`, svg, "image/svg+xml")}
+                      >
+                        <Download size={15} /> Download SVG
+                      </button>
+                    </div>
+                    <div
+                      className="elevation-view"
+                      data-testid="elevation-view"
+                      dangerouslySetInnerHTML={{ __html: svg }}
+                    />
+                  </>
+                );
+              })()
             ) : modal === "schedule" ? (
               <>
                 <span className="eyebrow">THE DETAILS ADD UP</span>
