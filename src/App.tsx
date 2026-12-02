@@ -35,6 +35,8 @@ import {
   AlignStartVertical,
   AlignVerticalDistributeCenter,
   MoveHorizontal,
+  Pencil,
+  ChevronUp,
   Download,
   FlipHorizontal2,
   Ruler,
@@ -98,6 +100,8 @@ import {
   LIGHT_KINDS,
   WINDOW_STYLES,
   addLevel,
+  repeatLevel,
+  MAX_FLOORS,
   checked,
   clone,
   collisionWarnings,
@@ -471,6 +475,18 @@ export default function App() {
     notify(
       `${levelName(d, id)} added. The floor below is shown faded: drag walls over it, or copy its walls.`,
     );
+  }
+  /** Stack copies of the edited floor above it (a tower's typical floor). */
+  function repeatFloor() {
+    const name = levelName(base, activeLevel),
+      room = MAX_FLOORS - levelIds(base).length;
+    if (room < 1) return notify(`Limit: ${MAX_FLOORS} floors.`);
+    const answer = prompt(`How many copies of ${name} should go on top of it? (1-${room})`, String(Math.min(10, room)));
+    if (answer === null) return;
+    const n = Math.floor(Number(answer));
+    if (!(n >= 1 && n <= room)) return notify(`Enter a number from 1 to ${room}.`);
+    const d = updateBase((d) => repeatLevel(d, activeLevel, n));
+    if (d) notify(`${name} repeated ${n} time${n === 1 ? "" : "s"}: ${levelIds(d).length} floors. Undo removes them.`);
   }
   function removeFloor() {
     if (activeLevel === GROUND) return;
@@ -1634,7 +1650,45 @@ export default function App() {
               </button>
               <span className="toolbar-divider" />
               <div className="level-bar" role="group" aria-label="Floors">
-                {levelIds(base).map((id) => (
+                {levelIds(base).length > 6 ? (
+                  // Towers: one compact picker instead of a button per floor.
+                  <>
+                    <button
+                      title="Floor below"
+                      aria-label="Floor below"
+                      disabled={levelIndex === 0}
+                      onClick={() => switchLevel(levelIds(base)[levelIndex - 1])}
+                    >
+                      <ChevronDown size={13} />
+                    </button>
+                    <select
+                      className="level-select"
+                      aria-label="Floor"
+                      data-testid="level-select"
+                      value={activeLevel}
+                      onChange={(e) => switchLevel(e.target.value)}
+                    >
+                      {[...levelIds(base)].reverse().map((id) => (
+                        <option key={id} value={id}>
+                          {id === GROUND ? "Ground" : levelName(base, id)}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      title="Floor above"
+                      aria-label="Floor above"
+                      disabled={levelIndex === levelIds(base).length - 1}
+                      onClick={() => switchLevel(levelIds(base)[levelIndex + 1])}
+                    >
+                      <ChevronUp size={13} />
+                    </button>
+                    {activeLevel !== GROUND && (
+                      <button title={`Rename ${levelName(base, activeLevel)}`} aria-label="Rename floor" onClick={() => renameFloor(activeLevel)}>
+                        <Pencil size={12} />
+                      </button>
+                    )}
+                  </>
+                ) : levelIds(base).map((id) => (
                   <button
                     key={id}
                     data-testid={`level-${id}`}
@@ -1650,6 +1704,14 @@ export default function App() {
                     {id === GROUND ? "Ground" : levelName(base, id)}
                   </button>
                 ))}
+                <button
+                  title={`Repeat ${levelName(base, activeLevel)} on top of itself (tower floors)`}
+                  aria-label="Repeat floor"
+                  data-testid="repeat-floor"
+                  onClick={repeatFloor}
+                >
+                  <Layers size={13} />
+                </button>
                 <button
                   title="Add a floor on top"
                   aria-label="Add floor"

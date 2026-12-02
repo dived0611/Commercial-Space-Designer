@@ -145,7 +145,7 @@ export const roomFloorMaterial = (d: Design, roomId: string) =>
  * lighting, views) are the design's. Every existing single-floor function
  * works on a view unchanged; withLevel() writes a view back. */
 export const GROUND = "ground";
-export const MAX_FLOORS = 10;
+export const MAX_FLOORS = 60;
 const geometryOf = (d: LevelGeometry): LevelGeometry => ({
   vertices: d.vertices,
   walls: d.walls,
@@ -213,6 +213,51 @@ export function addLevel(d: Design, name?: string): Design {
         roomNames: {},
       },
     ],
+  };
+}
+/** Stack `count` copies of a floor straight above it (a tower's typical
+ * floor): walls, openings, furniture, lamps, dimensions and room names,
+ * finishes and types, all with new IDs. Floors that still have their
+ * default "Floor n" name are renumbered bottom to top. */
+export function repeatLevel(d: Design, id: string, count: number): Design {
+  const levels = d.levels ?? [],
+    n = Math.floor(count);
+  if (!(n >= 1)) throw Error("Repeat at least once.");
+  if (levels.length + 1 + n > MAX_FLOORS)
+    throw Error(`Limit: ${MAX_FLOORS} floors (${MAX_FLOORS - levels.length - 1} more possible).`);
+  const src = levelView(d, id),
+    at = id === GROUND ? 0 : levels.findIndex((l) => l.id === id) + 1;
+  const copies: Level[] = Array.from({ length: n }, () => {
+    const map = new Map<string, string>(),
+      re = (old: string, prefix: string) => {
+        if (!map.has(old)) map.set(old, uid(prefix));
+        return map.get(old)!;
+      };
+    const vertices = src.vertices.map((v) => ({ ...v, id: re(v.id, "v") })),
+      walls = src.walls.map((w) => ({ ...w, id: re(w.id, "wall"), a: map.get(w.a)!, b: map.get(w.b)! })),
+      room = (key: string) => key.split(":").map((v) => map.get(v) ?? v).sort().join(":"),
+      keyed = <T,>(r?: Record<string, T>) =>
+        r && Object.fromEntries(Object.entries(r).map(([k, v]) => [room(k), v]));
+    return {
+      id: uid("level"),
+      name: "",
+      vertices,
+      walls,
+      openings: src.openings.map((o) => ({ ...o, id: uid("opening"), wallId: map.get(o.wallId)! })),
+      furniture: src.furniture.map((f) => ({ ...f, id: uid("f") })),
+      lights: src.lights.map((l) => ({ ...l, id: uid("light") })),
+      roomNames: keyed(src.roomNames) ?? {},
+      ...(src.roomFloors ? { roomFloors: keyed(src.roomFloors) } : {}),
+      ...(src.roomTypes ? { roomTypes: keyed(src.roomTypes) } : {}),
+      ...(src.dimensions ? { dimensions: src.dimensions.map((m) => ({ ...m, id: uid("dim") })) } : {}),
+    };
+  });
+  const all = [...levels.slice(0, at), ...copies, ...levels.slice(at)];
+  return {
+    ...d,
+    levels: all.map((l, i) =>
+      !l.name || /^Floor \d+$/.test(l.name) ? { ...l, name: `Floor ${i + 1}` } : l,
+    ),
   };
 }
 /** Footprints of the staircases on a floor: the openings they cut in the

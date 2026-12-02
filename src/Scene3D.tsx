@@ -1612,7 +1612,8 @@ export default function Scene3D(props: Props) {
       below.forEach((b, i) => {
         const g = new THREE.Group();
         g.position.y = b.elevation;
-        buildLevel(b.design, g, isWalk, openingsFrom(below[i - 1]?.design));
+        // Floors more than two below the edited one are drawn as shells.
+        buildLevel(b.design, g, isWalk, openingsFrom(below[i - 1]?.design), i < below.length - 2);
         context.add(g);
       });
       renderer.shadowMap.needsUpdate = true;
@@ -1625,6 +1626,8 @@ export default function Scene3D(props: Props) {
       content: THREE.Group,
       isWalk: boolean,
       openings: Vec2[][] = [],
+      /** Far floors of a tower: slabs, walls and openings only. */
+      shell = false,
     ) {
       for (const r of detectRooms(d)) {
         // Cut stair openings from the floor below out of this floor's slab.
@@ -1865,7 +1868,7 @@ export default function Scene3D(props: Props) {
         g.traverse((obj) => (obj.userData.entityId = o.id));
         content.add(g);
       }
-      for (const catalogId of new Set(d.furniture.map((f) => f.catalogId))) {
+      for (const catalogId of new Set((shell ? [] : d.furniture).map((f) => f.catalogId))) {
         const items = d.furniture.filter((f) => f.catalogId === catalogId);
         const customItem = current.current.customItems?.find(
           (ci) => ci.id === catalogId,
@@ -1936,7 +1939,7 @@ export default function Scene3D(props: Props) {
         }
         }
       }
-      for (const l of d.lights) {
+      for (const l of shell ? [] : d.lights) {
         const g = new THREE.Group(),
           kind = lightKind(l);
         g.position.set(l.x, l.height, l.y);
