@@ -74,6 +74,7 @@ import {
   type Light,
   type LightKind,
   type Opening,
+  type SectionLine,
   type Vec2,
   type Warning,
 } from "./model";
@@ -92,7 +93,8 @@ export type Tool =
   | "calibrate"
   | "underlay"
   | "measure"
-  | "dimension";
+  | "dimension"
+  | "section";
 type Props = {
   /** Fitting placed by the light tool. */
   lightKind?: LightKind;
@@ -423,6 +425,45 @@ function DimensionLine({ id, a, b, selected, size }: { id: string; a: Vec2; b: V
       >
         {dimensionLabel(l)}
       </text>
+    </g>
+  );
+}
+/** Section-cut marker: dashed arrow line with labeled circles at both ends. */
+function SectionMarker({ id, a, b, label, selected, size }: {
+  id: string; a: Vec2; b: Vec2; label: string; selected: boolean; size: number;
+}) {
+  const l = distance(a, b);
+  if (l < 0.01) return null;
+  const color = selected ? "#2a6fdb" : "#3f4c31";
+  const sw = size * 0.07;
+  const r = size * 0.45;
+  // Unit vector perpendicular to cut (for the arrow heads).
+  const ex = (b.x - a.x) / l, ey = (b.y - a.y) / l;
+  // Arrow at end b.
+  const ax1 = b.x - ex * r * 0.7 + ey * r * 0.35;
+  const ay1 = b.y - ey * r * 0.7 - ex * r * 0.35;
+  const ax2 = b.x - ex * r * 0.7 - ey * r * 0.35;
+  const ay2 = b.y - ey * r * 0.7 + ex * r * 0.35;
+  return (
+    <g data-entity={id || undefined} data-testid={id ? "section-line" : undefined}>
+      {/* invisible wide line for easy clicking */}
+      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={size * 0.9} />
+      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth={sw}
+        strokeDasharray={`${size * 0.4} ${size * 0.15}`} />
+      {/* arrowhead at b */}
+      <polyline points={`${ax1},${ay1} ${b.x},${b.y} ${ax2},${ay2}`}
+        fill="none" stroke={color} strokeWidth={sw} strokeLinejoin="round" />
+      {/* labelled circles at both ends */}
+      {([a, b] as Vec2[]).map((q, i) => (
+        <g key={i}>
+          <circle cx={q.x} cy={q.y} r={r} fill={selected ? "#2a6fdb" : "#3f4c31"} />
+          <text x={q.x} y={q.y} textAnchor="middle" dominantBaseline="middle"
+            fontSize={size * 0.65} fontWeight="700" fill="#fff"
+            fontFamily="system-ui, sans-serif">
+            {label}
+          </text>
+        </g>
+      ))}
     </g>
   );
 }
@@ -1820,7 +1861,7 @@ export default function Plan(p: Props) {
       };
       return;
     }
-    if (p.tool === "measure" || p.tool === "dimension") {
+    if (p.tool === "measure" || p.tool === "dimension" || p.tool === "section") {
       const q = snap(point);
       setMeasure({ a: q, b: q });
       measuring.current = true;
@@ -2006,7 +2047,7 @@ export default function Plan(p: Props) {
   function move(e: React.PointerEvent<SVGSVGElement>) {
     const raw = coordinate(e);
     if (!drag.current) {
-      if (p.tool === "measure" || p.tool === "dimension") {
+      if (p.tool === "measure" || p.tool === "dimension" || p.tool === "section") {
         const q = snap(raw);
         setCursor(q);
         if (measuring.current)
@@ -2121,6 +2162,17 @@ export default function Plan(p: Props) {
           const d = clone(p.design),
             m = { id: uid("dim"), a: measure.a, b: measure.b };
           (d.dimensions ??= []).push(m);
+          apply(d);
+        }
+        setMeasure(null);
+      }
+      if (p.tool === "section" && measure) {
+        if (distance(measure.a, measure.b) >= 0.1) {
+          const d = clone(p.design),
+            idx = (d.sections?.length ?? 0),
+            name = String.fromCharCode(65 + (idx % 26)),
+            s: SectionLine = { id: uid("sec"), a: measure.a, b: measure.b, name };
+          (d.sections ??= []).push(s);
           apply(d);
         }
         setMeasure(null);
@@ -2686,6 +2738,17 @@ export default function Plan(p: Props) {
             size={textSize}
           />
         ))}
+        {(p.design.sections ?? []).map((s) => (
+          <SectionMarker
+            key={s.id}
+            id={s.id}
+            a={s.a}
+            b={s.b}
+            label={s.name ?? "A"}
+            selected={p.selectedIds.includes(s.id)}
+            size={textSize}
+          />
+        ))}
         {rooms.map((r) => {
           const { x, y } = polygonCentroid(r.points),
             n = seats.find((s) => s.id === r.id)?.seats ?? 0,
@@ -2748,6 +2811,13 @@ export default function Plan(p: Props) {
         {p.tool === "dimension" && measure && distance(measure.a, measure.b) > 1e-6 && (
           <g pointerEvents="none" opacity=".7">
             <DimensionLine id="" a={measure.a} b={measure.b} selected={false} size={textSize} />
+          </g>
+        )}
+        {p.tool === "section" && measure && distance(measure.a, measure.b) > 0.1 && (
+          <g pointerEvents="none" opacity=".7">
+            <SectionMarker id="" a={measure.a} b={measure.b}
+              label={String.fromCharCode(65 + ((p.design.sections?.length ?? 0) % 26))}
+              selected={false} size={textSize} />
           </g>
         )}
         {p.tool === "measure" && measure && distance(measure.a, measure.b) > 1e-6 && (() => {

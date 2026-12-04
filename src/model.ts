@@ -77,6 +77,8 @@ export type Light = Vec2 & {
 };
 /** A dimension line drawn on the plan: it stays, prints and exports. */
 export type Dimension = { id: string; a: Vec2; b: Vec2 };
+/** A section-cut line drawn on the plan. */
+export type SectionLine = { id: string; a: Vec2; b: Vec2; name?: string };
 export type LightKind = "pendant" | "ceiling" | "wall";
 export const LIGHT_KINDS: LightKind[] = ["pendant", "ceiling", "wall"];
 export const lightKind = (l: Light): LightKind => l.kind ?? "pendant";
@@ -104,6 +106,8 @@ export type Design = {
   roomTypes?: Record<string, RoomType>;
   /** Dimension lines on the plan (optional). */
   dimensions?: Dimension[];
+  /** Section-cut lines on the plan (optional). */
+  sections?: SectionLine[];
   /** Floors above the ground floor, bottom to top. The top-level geometry
    * fields above are the ground floor. Optional so older files still load. */
   levels?: Level[];
@@ -125,6 +129,7 @@ export type LevelGeometry = Pick<
   roomFloors?: Record<string, string>;
   roomTypes?: Record<string, RoomType>;
   dimensions?: Dimension[];
+  sections?: SectionLine[];
 };
 export type Level = LevelGeometry & { id: string; name: string };
 export type Project = {
@@ -162,6 +167,7 @@ const geometryOf = (d: LevelGeometry): LevelGeometry => ({
   ...(d.roomFloors ? { roomFloors: d.roomFloors } : {}),
   ...(d.roomTypes ? { roomTypes: d.roomTypes } : {}),
   ...(d.dimensions ? { dimensions: d.dimensions } : {}),
+  ...(d.sections ? { sections: d.sections } : {}),
 });
 export const levelIds = (d: Design) => [
   GROUND,
@@ -173,7 +179,7 @@ export function levelView(d: Design, id: string): Design {
   const { levels, ...shared } = d,
     level = levels?.find((l) => l.id === id);
   if (!level) return shared;
-  const { roomFloors: _ground, roomTypes: _groundTypes, dimensions: _groundDims, ...rest } = shared;
+  const { roomFloors: _ground, roomTypes: _groundTypes, dimensions: _groundDims, sections: _groundSecs, ...rest } = shared;
   return { ...rest, ...geometryOf(level) };
 }
 export function withLevel(base: Design, id: string, view: Design): Design {
@@ -181,7 +187,7 @@ export function withLevel(base: Design, id: string, view: Design): Design {
     levels = base.levels;
   if (!levels?.some((l) => l.id === id))
     return levels ? { ...shared, levels } : shared;
-  const { roomFloors: _view, roomTypes: _viewTypes, dimensions: _viewDims, ...sharedOnly } = shared;
+  const { roomFloors: _view, roomTypes: _viewTypes, dimensions: _viewDims, sections: _viewSecs, ...sharedOnly } = shared;
   return {
     ...sharedOnly,
     ...geometryOf(base),
@@ -847,8 +853,26 @@ export function validateDesign(d: Design): string[] {
       ))
   )
     return ["Dimension lines need valid points, at least 0.05 m apart (limit 300)."];
+  if (
+    d.sections !== undefined &&
+    (!Array.isArray(d.sections) ||
+      d.sections.length > 50 ||
+      !d.sections.every(
+        (s) =>
+          s &&
+          typeof s.id === "string" &&
+          /^[A-Za-z0-9:_-]+$/.test(s.id) &&
+          s.a &&
+          s.b &&
+          finite(s.a.x, s.a.y, s.b.x, s.b.y) &&
+          [s.a.x, s.a.y, s.b.x, s.b.y].every((v) => Math.abs(v) <= 50) &&
+          distance(s.a, s.b) >= 0.1,
+      ))
+  )
+    return ["Section lines need valid endpoints, at least 0.1 m apart (limit 50)."];
   const all = [
     ...(d.dimensions ?? []),
+    ...(d.sections ?? []),
     ...d.vertices,
     ...d.walls,
     ...d.openings,
@@ -1195,6 +1219,7 @@ export function deleteEntities(design: Design, ids: string[]) {
   d.furniture = d.furniture.filter((f) => !ids.includes(f.id));
   d.lights = d.lights.filter((l) => !ids.includes(l.id));
   if (d.dimensions) d.dimensions = d.dimensions.filter((m) => !ids.includes(m.id));
+  if (d.sections) d.sections = d.sections.filter((s) => !ids.includes(s.id));
   d.vertices = d.vertices.filter((v) =>
     d.walls.some((w) => w.a === v.id || w.b === v.id),
   );
@@ -1211,6 +1236,13 @@ export function duplicateEntities(design: Design, ids: string[]) {
       id: uid("dim"),
       a: { x: m.a.x + 0.5, y: m.a.y + 0.5 },
       b: { x: m.b.x + 0.5, y: m.b.y + 0.5 },
+    });
+  for (const s of (design.sections ?? []).filter((s) => ids.includes(s.id)))
+    (d.sections ??= []).push({
+      id: uid("sec"),
+      a: { x: s.a.x + 0.5, y: s.a.y + 0.5 },
+      b: { x: s.b.x + 0.5, y: s.b.y + 0.5 },
+      ...(s.name ? { name: s.name } : {}),
     });
   for (const o of design.openings.filter(
     (o) => ids.includes(o.id) && !ids.includes(o.wallId),

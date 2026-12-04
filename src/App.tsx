@@ -35,6 +35,7 @@ import {
   AlignStartVertical,
   AlignVerticalDistributeCenter,
   MoveHorizontal,
+  Scissors,
   Building2,
   Pencil,
   ChevronUp,
@@ -82,6 +83,7 @@ import { designSeats, floorSeats } from "./seats";
 import { alignable, alignItems, distributeItems } from "./align";
 import { clock, SUN_MAX, SUN_MIN } from "./sun";
 import { REACH, elevationSVG, wallElevation } from "./elevation";
+import { buildSection, sectionSVG } from "./section";
 import { LOW_WALL, WALL_VIEWS, WALL_VIEW_LABELS, isWallView, type WallView } from "./walls";
 import {
   addProject,
@@ -356,10 +358,11 @@ export default function App() {
     }),
     [presentation, setPresentation] = useState(false),
     [modal, setModal] = useState<
-      "projects" | "compare" | "schedule" | "help" | "elevation" | null
+      "projects" | "compare" | "schedule" | "help" | "elevation" | "section" | null
     >(null),
     // Wall elevation: which wall, and which side it is seen from (auto = room side).
     [elevation, setElevation] = useState<{ wallId: string; side?: 1 | -1 }>({ wallId: "" }),
+    [sectionId, setSectionId] = useState(""),
     [exportMenu, setExportMenu] = useState(false),
     [fitKey, setFitKey] = useState(0),
     [notice, setNotice] = useState(""),
@@ -430,6 +433,7 @@ export default function App() {
     selectedOpening = design.openings.find((o) => o.id === selected[0]),
     selectedLight = design.lights.find((l) => l.id === selected[0]),
     selectedDimension = design.dimensions?.find((m) => m.id === selected[0]),
+    selectedSection = design.sections?.find((s) => s.id === selected[0]),
     selectedRoom = rooms.find((r) => r.id === selected[0]),
     selectedWalls = design.walls.filter((w) => selected.includes(w.id));
   function notify(s: string) {
@@ -887,6 +891,7 @@ export default function App() {
       if (e.key.toLowerCase() === "h") setTool("pan");
       if (e.key.toLowerCase() === "m" && !cmd) setTool("measure");
       if (e.key.toLowerCase() === "d" && !cmd) setTool("dimension");
+      if (e.key.toLowerCase() === "x" && !cmd) setTool("section");
       if (e.key.toLowerCase() === "f") {
         setFitKey((k) => k + 1);
         scene.current?.reset();
@@ -943,6 +948,12 @@ export default function App() {
       icon: <MoveHorizontal size={18} />,
       label: "Dimension line",
       key: "D",
+    },
+    {
+      id: "section",
+      icon: <Scissors size={18} />,
+      label: "Section cut",
+      key: "X",
     },
     { id: "pan", icon: <Hand size={18} />, label: "Pan", key: "H" },
   ];
@@ -1849,6 +1860,8 @@ export default function App() {
                             ? "Press and drag to measure. Snaps to corners, the 100 mm grid and 45° angles."
                           : tool === "dimension"
                             ? "Press and drag to add a dimension line. It stays on the plan, prints and exports. Draw several; Escape to finish."
+                          : tool === "section"
+                            ? "Press and drag to draw a section-cut line. Click it to open the section view. Draw several; Escape to finish."
                           : tool === "calibrate"
                             ? "Click both ends of a dimension you know on the image, then enter its real length."
                             : tool === "underlay"
@@ -2789,6 +2802,21 @@ export default function App() {
                   they do not follow walls you move later.
                 </p>
               </>
+            ) : selectedSection ? (
+              <>
+                <span className="eyebrow">SECTION CUT</span>
+                <h2>Section {selectedSection.name ?? selectedSection.id}</h2>
+                <p className="microcopy">
+                  {distance(selectedSection.a, selectedSection.b).toFixed(2)} m cut line.
+                  Open the section view to see the vertical slice through the building.
+                </p>
+                <button
+                  className="outline-button"
+                  onClick={() => { setSectionId(selectedSection.id); setModal("section"); }}
+                >
+                  <Scissors size={15} /> View section
+                </button>
+              </>
             ) : selectedLight ? (
               <>
                 <span className="eyebrow">LIGHT / {LIGHT_LABELS[lightKind(selectedLight)].toUpperCase()}</span>
@@ -3640,6 +3668,39 @@ export default function App() {
                   <Copy size={16} /> Duplicate current design
                 </button>
               </>
+            ) : modal === "section" ? (
+              (() => {
+                const sec = design.sections?.find((s) => s.id === sectionId);
+                if (!sec) return <p className="modal-intro">Section line not found.</p>;
+                const cut = buildSection(fullDesign, sec),
+                  title = `${project.name} · Section ${sec.name ?? sec.id}`,
+                  svg = sectionSVG(cut, title);
+                return (
+                  <>
+                    <span className="eyebrow">SECTION CUT</span>
+                    <h1>
+                      Section {sec.name ?? sec.id} · {cut.length.toFixed(2)} m
+                    </h1>
+                    <p className="modal-intro">
+                      A vertical slice through the building along the drawn cut line,
+                      showing walls, openings, floor slabs and room names.
+                    </p>
+                    <div className="elevation-actions">
+                      <button
+                        className="outline-button"
+                        onClick={() => download(`section-${sec.name ?? sec.id}.svg`, svg, "image/svg+xml")}
+                      >
+                        <Download size={15} /> Download SVG
+                      </button>
+                    </div>
+                    <div
+                      className="elevation-view"
+                      data-testid="section-view"
+                      dangerouslySetInnerHTML={{ __html: svg }}
+                    />
+                  </>
+                );
+              })()
             ) : modal === "elevation" ? (
               (() => {
                 const wall = design.walls.find((w) => w.id === elevation.wallId);
