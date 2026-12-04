@@ -1845,6 +1845,7 @@ export default function App() {
                   placeId={placeId}
                   warnings={warnings}
                   fitKey={fitKey}
+                  onSectionPlaced={(id) => { setSectionId(id); setModal("section"); }}
                 />
                 {tool !== "select" && tool !== "pan" && (
                   <div className="tool-instruction">

@@ -112,6 +112,8 @@ type Props = {
   placeId: string;
   warnings: Warning[];
   fitKey: number;
+  /** Called right after a section line is committed so the host can open the view. */
+  onSectionPlaced?: (id: string) => void;
 };
 /** Plan symbol of a door, in the opening's local frame (x along the wall,
  * y toward the swing side). */
@@ -428,22 +430,28 @@ function DimensionLine({ id, a, b, selected, size }: { id: string; a: Vec2; b: V
     </g>
   );
 }
-/** Section-cut marker: dashed arrow line with labeled circles at both ends. */
-function SectionMarker({ id, a, b, label, selected, size }: {
+/** Section-cut marker: dashed arrow line with labeled circles at both ends.
+ *  When saved (id != ""), a small "view" button sits at the midpoint. */
+function SectionMarker({ id, a, b, label, selected, size, onView }: {
   id: string; a: Vec2; b: Vec2; label: string; selected: boolean; size: number;
+  onView?: () => void;
 }) {
   const l = distance(a, b);
   if (l < 0.01) return null;
   const color = selected ? "#2a6fdb" : "#3f4c31";
   const sw = size * 0.07;
   const r = size * 0.45;
-  // Unit vector perpendicular to cut (for the arrow heads).
   const ex = (b.x - a.x) / l, ey = (b.y - a.y) / l;
+  // Perpendicular unit vector (90° CCW).
+  const nx = -ey, ny = ex;
   // Arrow at end b.
   const ax1 = b.x - ex * r * 0.7 + ey * r * 0.35;
   const ay1 = b.y - ey * r * 0.7 - ex * r * 0.35;
   const ax2 = b.x - ex * r * 0.7 - ey * r * 0.35;
   const ay2 = b.y - ey * r * 0.7 + ex * r * 0.35;
+  // Midpoint "view section" button (only on saved lines).
+  const mx = (a.x + b.x) / 2 + nx * r * 1.6;
+  const my = (a.y + b.y) / 2 + ny * r * 1.6;
   return (
     <g data-entity={id || undefined} data-testid={id ? "section-line" : undefined}>
       {/* invisible wide line for easy clicking */}
@@ -456,7 +464,7 @@ function SectionMarker({ id, a, b, label, selected, size }: {
       {/* labelled circles at both ends */}
       {([a, b] as Vec2[]).map((q, i) => (
         <g key={i}>
-          <circle cx={q.x} cy={q.y} r={r} fill={selected ? "#2a6fdb" : "#3f4c31"} />
+          <circle cx={q.x} cy={q.y} r={r} fill={color} />
           <text x={q.x} y={q.y} textAnchor="middle" dominantBaseline="middle"
             fontSize={size * 0.65} fontWeight="700" fill="#fff"
             fontFamily="system-ui, sans-serif">
@@ -464,6 +472,20 @@ function SectionMarker({ id, a, b, label, selected, size }: {
           </text>
         </g>
       ))}
+      {/* "Open section view" button at midpoint */}
+      {id && onView && (
+        <g
+          onClick={(e) => { e.stopPropagation(); onView(); }}
+          style={{ cursor: "pointer" }}
+          data-testid="section-view-btn"
+        >
+          <circle cx={mx} cy={my} r={r * 0.9} fill={selected ? "#2a6fdb" : "#55623f"} />
+          {/* eye icon (simple, inline) */}
+          <ellipse cx={mx} cy={my} rx={r * 0.45} ry={r * 0.28}
+            fill="none" stroke="#fff" strokeWidth={size * 0.055} />
+          <circle cx={mx} cy={my} r={r * 0.14} fill="#fff" />
+        </g>
+      )}
     </g>
   );
 }
@@ -2174,6 +2196,7 @@ export default function Plan(p: Props) {
             s: SectionLine = { id: uid("sec"), a: measure.a, b: measure.b, name };
           (d.sections ??= []).push(s);
           apply(d);
+          p.onSectionPlaced?.(s.id);
         }
         setMeasure(null);
       }
@@ -2747,6 +2770,7 @@ export default function Plan(p: Props) {
             label={s.name ?? "A"}
             selected={p.selectedIds.includes(s.id)}
             size={textSize}
+            onView={() => p.onSectionPlaced?.(s.id)}
           />
         ))}
         {rooms.map((r) => {
