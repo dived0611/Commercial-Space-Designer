@@ -66,6 +66,7 @@ For a production bundle: `npm run build`. Serve it with `npm run preview`, also 
 | Move selected objects or walls | Drag in plan                                          |
 | Edit wall endpoint             | Drag a selected wall's circular handle                |
 | Draw a wall                    | W, then press, drag, and release; one wall per drag   |
+| Draw a straight wall           | Hold Ctrl (or Shift) while dragging: horizontal or vertical only |
 | Connect walls / close a room   | Start each drag on an existing end; close the loop    |
 | Select tool                    | V                                                     |
 | Plan pan                       | H, middle drag, or Alt-drag                           |
@@ -88,7 +89,7 @@ For a production bundle: `npm run build`. Serve it with `npm run preview`, also 
 | Leave walkthrough              | Orbit or X in the walkthrough instruction strip       |
 | Recover camera after an edit   | Target icon in walkthrough instruction strip          |
 
-Drawing snaps to existing endpoints, host-wall junctions, a 0.1 m grid, and nearby 45-degree angle increments. Snap targets and live lengths are shown. Arbitrary angles remain supported away from the angle snap. Numeric entry is not restricted to the grid. Pointer drags use 0.1 m increments; a completed drag commits once, not once per pointer event. Invalid intermediate states never replace the valid spatial model.
+Holding **Ctrl** (or **Shift**, or ⌘ on a Mac) while drawing a wall, a measure or a dimension line keeps it strictly horizontal or vertical (whichever way you are dragging more), still snapping to corners along the other axis; the plan says "Straight: horizontal/vertical". Drawing snaps to existing endpoints, host-wall junctions, a 0.1 m grid, and nearby 45-degree angle increments. Snap targets and live lengths are shown. Arbitrary angles remain supported away from the angle snap. Numeric entry is not restricted to the grid. Pointer drags use 0.1 m increments; a completed drag commits once, not once per pointer event. Invalid intermediate states never replace the valid spatial model.
 
 ## Spatial Conventions
 

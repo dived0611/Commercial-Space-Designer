@@ -340,6 +340,13 @@ export function projectPoint(p: Vec2, a: Vec2, b: Vec2) {
  * chord's midpoint to the arc's midpoint along the chord's left normal
  * (-uy, ux). |bulge| <= chord / 2 (a half circle). All wall geometry goes
  * through these helpers so straight and curved walls behave the same. */
+/** Lock `to` to a horizontal or vertical line through `from`, whichever is
+ * closer (drawing with Ctrl or Shift held). */
+export function straighten(from: Vec2, to: Vec2): Vec2 {
+  return Math.abs(to.x - from.x) >= Math.abs(to.y - from.y)
+    ? { x: to.x, y: from.y }
+    : { x: from.x, y: to.y };
+}
 export function wallArc(d: Design, w: Wall) {
   const [a, b] = wallPoints(d, w),
     s = w.bulge ?? 0,

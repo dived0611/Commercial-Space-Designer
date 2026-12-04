@@ -67,6 +67,7 @@ import {
   wallPath,
   wallPointAt,
   wallPoints,
+  straighten,
   wallProject,
   dimensionLabel,
   type Design,
@@ -1734,6 +1735,13 @@ export default function Plan(p: Props) {
     };
   };
   /** Snap the direction from `from` to `q` to 45° steps when close. */
+  /** Ctrl or Shift held: strictly horizontal or vertical from `from`. */
+  function locked(e: { ctrlKey: boolean; shiftKey: boolean; metaKey: boolean }, from: Vec2, q: Vec2) {
+    if (!(e.ctrlKey || e.shiftKey || e.metaKey)) return null;
+    const s = straighten(from, q);
+    setSnapLabel(s.y === from.y ? "Straight: horizontal" : "Straight: vertical");
+    return s;
+  }
   function angleSnap(from: Vec2, q: Vec2) {
     const angle = Math.atan2(q.y - from.y, q.x - from.x),
       target = (Math.round(angle / (Math.PI / 4)) * Math.PI) / 4;
@@ -2002,7 +2010,12 @@ export default function Plan(p: Props) {
         const q = snap(raw);
         setCursor(q);
         if (measuring.current)
-          setMeasure((m) => (m ? { ...m, b: angleSnap(m.a, q) } : m));
+          setMeasure((m) => (m ? { ...m, b: locked(e, m.a, q) ?? angleSnap(m.a, q) } : m));
+        return;
+      }
+      if (p.tool === "wall" && start) {
+        const q = snap(raw);
+        setCursor(locked(e, start, q) ?? q);
         return;
       }
       if (p.tool === "calibrate") setCursor(raw);
@@ -2123,7 +2136,8 @@ export default function Plan(p: Props) {
         Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6;
       if (dragged) {
         try {
-          p.onChange(addWall(p.design, start, snap(coordinate(e))), true);
+          const end = snap(coordinate(e));
+          p.onChange(addWall(p.design, start, locked(e, start, end) ?? end), true);
         } catch (err) {
           p.onError((err as Error).message);
         }

@@ -1822,7 +1822,7 @@ export default function App() {
                 {tool !== "select" && tool !== "pan" && (
                   <div className="tool-instruction">
                     {tool === "wall"
-                      ? "Press, drag, and release to draw a wall. Start the next one on an end to connect. Escape to finish."
+                      ? "Press, drag, and release to draw a wall. Hold Ctrl (or Shift) to keep it straight: horizontal or vertical. Start the next one on an end to connect. Escape to finish."
                       : tool === "furniture"
                         ? `Click to place ${CATALOG.find((c) => c.id === placeId)?.name}`
                         : tool === "light"

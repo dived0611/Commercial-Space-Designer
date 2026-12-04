@@ -18,6 +18,7 @@ import {
   wallPointAt,
   wallProject,
   type Design,
+  straighten,
 } from "./model";
 
 /** 4 x 3 m room; the top wall (0,0)->(4,0) is curved by `bulge`. */
@@ -173,5 +174,11 @@ describe("room label position", () => {
     expect(c.y).toBeGreaterThan(0.9);
     const avg = r.points.reduce((s, p) => s + p.y, 0) / r.points.length;
     expect(avg).toBeLessThan(c.y - 0.3);
+  });
+
+  it("straighten locks a point to a horizontal or vertical line", () => {
+    expect(straighten({ x: 1, y: 1 }, { x: 5, y: 1.8 })).toEqual({ x: 5, y: 1 });
+    expect(straighten({ x: 1, y: 1 }, { x: 1.4, y: -3 })).toEqual({ x: 1, y: -3 });
+    expect(straighten({ x: 0, y: 0 }, { x: -2, y: 2 })).toEqual({ x: -2, y: 0 }); // a tie goes horizontal
   });
 });
