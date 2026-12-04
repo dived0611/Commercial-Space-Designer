@@ -77,6 +77,7 @@ import {
 } from "./catalog";
 import { createExample, createStressDesign } from "./examples";
 import { clientSheetHTML } from "./sheet";
+import { exportDXF } from "./dxf";
 import { designSeats, floorSeats } from "./seats";
 import { alignable, alignItems, distributeItems } from "./align";
 import { clock, SUN_MAX, SUN_MIN } from "./sun";
@@ -1285,6 +1286,21 @@ export default function App() {
               <span>
                 Measured floor plan
                 <small>SVG / full-precision dimensions</small>
+              </span>
+            </button>
+            <button
+              onClick={() =>
+                download(
+                  `${project.name}.dxf`,
+                  exportDXF(fullDesign),
+                  "application/dxf",
+                )
+              }
+            >
+              <Ruler size={16} />
+              <span>
+                AutoCAD drawing
+                <small>DXF / walls, openings, furniture, rooms, dimensions</small>
               </span>
             </button>
             <button
