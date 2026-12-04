@@ -1633,13 +1633,13 @@ export default function Scene3D(props: Props) {
       const below = current.current.below ?? [];
       shadowedLamps = 0; // the edited floor's lamps get shadows first
       const openingsFrom = (x?: Design) => (x ? floorOpenings(x) : []);
-      buildLevel(d, content, isWalk, openingsFrom(below.at(-1)?.design));
+      buildLevel(d, content, isWalk, openingsFrom(below.at(-1)?.design), false, elevation() > 0);
       below.forEach((b, i) => {
         const g = new THREE.Group();
         g.position.y = b.elevation;
         if (b.id) g.userData.levelId = b.id;
         // Floors more than two below the edited one are drawn as shells.
-        buildLevel(b.design, g, isWalk, openingsFrom(below[i - 1]?.design), i < below.length - 2);
+        buildLevel(b.design, g, isWalk, openingsFrom(below[i - 1]?.design), i < below.length - 2, b.elevation > 0);
         context.add(g);
       });
       // Whole-building view: every floor above as a shell, each opened over
@@ -1649,7 +1649,7 @@ export default function Scene3D(props: Props) {
         const g = new THREE.Group();
         g.position.y = b.elevation;
         g.userData.levelId = b.id;
-        buildLevel(b.design, g, isWalk, openingsFrom(i ? above[i - 1].design : d), true);
+        buildLevel(b.design, g, isWalk, openingsFrom(i ? above[i - 1].design : d), true, true);
         context.add(g);
       });
       // Switching floors: the orbit camera moves up or down with the floor.
@@ -1673,6 +1673,9 @@ export default function Scene3D(props: Props) {
       openings: Vec2[][] = [],
       /** Far floors of a tower: slabs, walls and openings only. */
       shell = false,
+      /** A floor above the ground: its walls reach down through the slab to
+       * meet the walls below, so the outside reads as one block. */
+      upper = false,
     ) {
       for (const r of detectRooms(d)) {
         // Cut stair openings from the floor below out of this floor's slab.
@@ -1727,14 +1730,15 @@ export default function Scene3D(props: Props) {
             shape.holes.push(
               new THREE.Path(hole.map((p) => new THREE.Vector2(p[0], -p[1]))),
             );
-          const geo = temporary(
-            new THREE.ExtrudeGeometry(shape, {
-              depth: layer.top - layer.bottom,
-              bevelEnabled: false,
-            }),
-          );
+          const drop = upper && layer.bottom === 0 ? FLOOR_SLAB : 0,
+            geo = temporary(
+              new THREE.ExtrudeGeometry(shape, {
+                depth: layer.top - layer.bottom + drop,
+                bevelEnabled: false,
+              }),
+            );
           geo.rotateX(-Math.PI / 2);
-          geo.translate(0, layer.bottom, 0);
+          geo.translate(0, layer.bottom - drop, 0);
           geo.clearGroups();
           const a = geo.attributes.position,
             owners: number[] = [],
@@ -2226,7 +2230,7 @@ export default function Scene3D(props: Props) {
           const level = new THREE.Group();
           level.name = f.name;
           level.position.y = f.elevation;
-          buildLevel(f.design, level, true, i > 0 ? floorOpenings(floors[i - 1].design) : []);
+          buildLevel(f.design, level, true, i > 0 ? floorOpenings(floors[i - 1].design) : [], false, i > 0);
           root.add(level);
         });
         // Lamps do not translate between apps; instanced furniture becomes
