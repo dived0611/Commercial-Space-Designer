@@ -1543,43 +1543,40 @@ export default function Scene3D(props: Props) {
       return merged;
     }
     const groundMat = new THREE.MeshStandardMaterial({ color: "#9aaa7a", roughness: 1.0 });
-    // Architect graph-paper ground for urban: white base, minor 1 m grid, major 5 m grid.
-    const urbanGridMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uBase:      { value: new THREE.Color("#f8f8f8") },
-        uMinorLine: { value: new THREE.Color("#b0b8c8") },
-        uMajorLine: { value: new THREE.Color("#5a6272") },
-        uMinor:     { value: 1.0 },
-        uMajor:     { value: 5.0 },
-      },
-      vertexShader: `
-        varying vec2 vXZ;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vXZ = wp.xz;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform vec3 uBase; uniform vec3 uMinorLine; uniform vec3 uMajorLine;
-        uniform float uMinor; uniform float uMajor;
-        varying vec2 vXZ;
-        void main() {
-          // Minor grid lines (1 m cells)
-          vec2 mf = fract(vXZ / uMinor);
-          float me = min(min(mf.x, 1.0 - mf.x), min(mf.y, 1.0 - mf.y));
-          float minor = 1.0 - smoothstep(0.015, 0.045, me);
-          // Major grid lines (5 m cells)
-          vec2 Mf = fract(vXZ / uMajor);
-          float Me = min(min(Mf.x, 1.0 - Mf.x), min(Mf.y, 1.0 - Mf.y)) * uMajor;
-          float major = 1.0 - smoothstep(0.015, 0.045, Me);
-          vec3 col = uBase;
-          col = mix(col, uMinorLine, minor * 0.55);
-          col = mix(col, uMajorLine, major * 0.75);
-          gl_FragColor = vec4(col, 1.0);
-        }
-      `,
-    });
+    // Cartoonish graph-paper ground for urban: canvas texture with 5m labels per major cell.
+    const urbanGridMat = (() => {
+      const S = 512; // px per 5 m major cell
+      const sub = 5; // minor subdivisions
+      const cv = document.createElement("canvas");
+      cv.width = S; cv.height = S;
+      const ctx = cv.getContext("2d")!;
+      // Background — light blueprint blue
+      ctx.fillStyle = "#ddeaf8";
+      ctx.fillRect(0, 0, S, S);
+      // Minor grid lines
+      ctx.strokeStyle = "#a8bcd8";
+      ctx.lineWidth = 1.5;
+      for (let i = 1; i < sub; i++) {
+        const p = (i / sub) * S;
+        ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, S); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(S, p); ctx.stroke();
+      }
+      // Major border — bold dark blue
+      ctx.strokeStyle = "#2a4a80";
+      ctx.lineWidth = 5;
+      ctx.strokeRect(2.5, 2.5, S - 5, S - 5);
+      // "5m × 5m" label — cartoonish bold text
+      ctx.fillStyle = "#2a4a80";
+      ctx.font = `bold ${Math.round(S / 7)}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("5m × 5m", S / 2, S / 2);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(200 / 5, 200 / 5); // ground = 200 m, cell = 5 m
+      return new THREE.MeshBasicMaterial({ map: tex });
+    })();
     const ground: THREE.Mesh = new THREE.Mesh(
       geom("ground", () => new THREE.PlaneGeometry(200, 200)),
       groundMat,
