@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MutableRefObject } from "react";
+﻿import { useEffect, useRef, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -1543,13 +1543,14 @@ export default function Scene3D(props: Props) {
       return merged;
     }
     const groundMat = new THREE.MeshStandardMaterial({ color: "#9aaa7a", roughness: 1.0 });
-    // Large-format paving stone ground for urban: 1.2 m tiles with thin grout joints
-    // and subtle per-tile stone variation — the look used in architectural renders.
+    // Architect graph-paper ground for urban: white base, minor 1 m grid, major 5 m grid.
     const urbanGridMat = new THREE.ShaderMaterial({
       uniforms: {
-        uTile:  { value: new THREE.Color("#c0c4c0") },
-        uGrout: { value: new THREE.Color("#94989a") },
-        uCell:  { value: 1.2 },
+        uBase:      { value: new THREE.Color("#f8f8f8") },
+        uMinorLine: { value: new THREE.Color("#b0b8c8") },
+        uMajorLine: { value: new THREE.Color("#5a6272") },
+        uMinor:     { value: 1.0 },
+        uMajor:     { value: 5.0 },
       },
       vertexShader: `
         varying vec2 vXZ;
@@ -1560,22 +1561,22 @@ export default function Scene3D(props: Props) {
         }
       `,
       fragmentShader: `
-        uniform vec3 uTile; uniform vec3 uGrout; uniform float uCell;
+        uniform vec3 uBase; uniform vec3 uMinorLine; uniform vec3 uMajorLine;
+        uniform float uMinor; uniform float uMajor;
         varying vec2 vXZ;
         void main() {
-          vec2 id   = floor(vXZ / uCell);
-          vec2 frac = fract(vXZ / uCell);
-          // Distance to nearest edge (tile-normalised)
-          float dx = min(frac.x, 1.0 - frac.x);
-          float dy = min(frac.y, 1.0 - frac.y);
-          float edge = min(dx, dy);
-          // Thin grout joint (~2.5 cm on a 1.2 m tile)
-          float jw = 0.022;
-          float grout = 1.0 - smoothstep(jw, jw + 0.008, edge);
-          // Subtle per-tile stone variation (like natural variation in concrete)
-          float n = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453) * 0.045;
-          vec3 tile = uTile * (1.0 - n);
-          gl_FragColor = vec4(mix(tile, uGrout, grout), 1.0);
+          // Minor grid lines (1 m cells)
+          vec2 mf = fract(vXZ / uMinor);
+          float me = min(min(mf.x, 1.0 - mf.x), min(mf.y, 1.0 - mf.y));
+          float minor = 1.0 - smoothstep(0.015, 0.045, me);
+          // Major grid lines (5 m cells)
+          vec2 Mf = fract(vXZ / uMajor);
+          float Me = min(min(Mf.x, 1.0 - Mf.x), min(Mf.y, 1.0 - Mf.y)) * uMajor;
+          float major = 1.0 - smoothstep(0.015, 0.045, Me);
+          vec3 col = uBase;
+          col = mix(col, uMinorLine, minor * 0.55);
+          col = mix(col, uMajorLine, major * 0.75);
+          gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
