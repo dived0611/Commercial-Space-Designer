@@ -1445,9 +1445,14 @@ export function canWalk(
     if (below) {
       const wasDown = stairAt(below, prev),
         isDown = stairAt(below, p);
-      if (!!wasDown !== !!isDown && (wasDown ?? isDown)!.u < 1 - STAIR_ENTRY)
-        return false;
-      if (wasDown && isDown && Math.abs(wasDown.u - isDown.u) > 0.3) return false;
+      // Only restrict below-stair boundaries when in stair context (on this
+      // floor's stair, or already inside the below stair). Free walking near
+      // the opening on the floor above must not be blocked.
+      if (was || is || wasDown || isDown) {
+        if (!!wasDown !== !!isDown && (wasDown ?? isDown)!.u < 1 - STAIR_ENTRY)
+          return false;
+        if (wasDown && isDown && Math.abs(wasDown.u - isDown.u) > 0.3) return false;
+      }
     }
     if (!canOccupy(d, p, radius)) return false;
     prev = p;

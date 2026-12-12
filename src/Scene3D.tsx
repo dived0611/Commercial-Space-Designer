@@ -1932,7 +1932,7 @@ export default function Scene3D(props: Props) {
         g.traverse((obj) => (obj.userData.entityId = o.id));
         content.add(g);
       }
-      for (const catalogId of new Set((shell ? [] : d.furniture).map((f) => f.catalogId))) {
+      for (const catalogId of new Set((shell ? d.furniture.filter((f) => isStair(f.catalogId)) : d.furniture).map((f) => f.catalogId))) {
         const items = d.furniture.filter((f) => f.catalogId === catalogId);
         const customItem = current.current.customItems?.find(
           (ci) => ci.id === catalogId,
