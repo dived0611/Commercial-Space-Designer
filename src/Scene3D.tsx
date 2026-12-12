@@ -54,7 +54,7 @@ export type Environment = "day" | "coastal" | "urban";
 export const ENV_PRESETS: Record<Environment, { label: string; skyTop: string; skyHorizon: string; ground: string; hemiSky: string; hemiGround: string; flatSky?: boolean }> = {
   day:     { label: "Clear day", skyTop: "#6bbde8", skyHorizon: "#d4eaf5", ground: "#9aaa7a",  hemiSky: "#c8e8ff", hemiGround: "#7a9460" },
   coastal: { label: "Coastal",   skyTop: "#3fa0e0", skyHorizon: "#b8e4f7", ground: "#c8b888",  hemiSky: "#a0d8f8", hemiGround: "#c0a870" },
-  urban:   { label: "Urban",     skyTop: "#626870", skyHorizon: "#8a9199", ground: "#b0b4b8",  hemiSky: "#a0a8b0", hemiGround: "#909498", flatSky: true },
+  urban:   { label: "Urban",     skyTop: "#f0f0ee", skyHorizon: "#f0f0ee", ground: "#c0c4c0",  hemiSky: "#e8e8e4", hemiGround: "#b0b4b0", flatSky: true },
 };
 
 type Props = {
@@ -1543,11 +1543,13 @@ export default function Scene3D(props: Props) {
       return merged;
     }
     const groundMat = new THREE.MeshStandardMaterial({ color: "#9aaa7a", roughness: 1.0 });
+    // Large-format paving stone ground for urban: 1.2 m tiles with thin grout joints
+    // and subtle per-tile stone variation — the look used in architectural renders.
     const urbanGridMat = new THREE.ShaderMaterial({
       uniforms: {
-        uBase: { value: new THREE.Color("#b0b4b8") },
-        uLine: { value: new THREE.Color("#888e94") },
-        uCell: { value: 4.0 },
+        uTile:  { value: new THREE.Color("#c0c4c0") },
+        uGrout: { value: new THREE.Color("#94989a") },
+        uCell:  { value: 1.2 },
       },
       vertexShader: `
         varying vec2 vXZ;
@@ -1558,13 +1560,22 @@ export default function Scene3D(props: Props) {
         }
       `,
       fragmentShader: `
-        uniform vec3 uBase; uniform vec3 uLine; uniform float uCell;
+        uniform vec3 uTile; uniform vec3 uGrout; uniform float uCell;
         varying vec2 vXZ;
         void main() {
-          vec2 g = abs(fract(vXZ / uCell) - 0.5);
-          float lw = 0.012;
-          float line = max(step(0.5 - lw, g.x), step(0.5 - lw, g.y));
-          gl_FragColor = vec4(mix(uBase, uLine, line * 0.7), 1.0);
+          vec2 id   = floor(vXZ / uCell);
+          vec2 frac = fract(vXZ / uCell);
+          // Distance to nearest edge (tile-normalised)
+          float dx = min(frac.x, 1.0 - frac.x);
+          float dy = min(frac.y, 1.0 - frac.y);
+          float edge = min(dx, dy);
+          // Thin grout joint (~2.5 cm on a 1.2 m tile)
+          float jw = 0.022;
+          float grout = 1.0 - smoothstep(jw, jw + 0.008, edge);
+          // Subtle per-tile stone variation (like natural variation in concrete)
+          float n = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453) * 0.045;
+          vec3 tile = uTile * (1.0 - n);
+          gl_FragColor = vec4(mix(tile, uGrout, grout), 1.0);
         }
       `,
     });
