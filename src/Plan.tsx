@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { Focus, Minus, Plus } from "lucide-react";
 import {
   CATALOG,
@@ -2271,11 +2271,25 @@ export default function Plan(p: Props) {
         <defs>
           <pattern
             id="plan-grid"
-            width=".5"
-            height=".5"
+            width="5"
+            height="5"
             patternUnits="userSpaceOnUse"
           >
-            <circle cx="0" cy="0" r=".014" fill="#c8cbbf" />
+            <rect width="5" height="5" fill="#f0f0ea" />
+            {/* minor 1 m lines */}
+            <path
+              d="M1,0 V5 M2,0 V5 M3,0 V5 M4,0 V5 M0,1 H5 M0,2 H5 M0,3 H5 M0,4 H5"
+              fill="none"
+              stroke="#c8cebc"
+              strokeWidth=".012"
+            />
+            {/* major 5 m lines */}
+            <path
+              d="M0,0 V5 M0,0 H5"
+              fill="none"
+              stroke="#9aa48a"
+              strokeWidth=".028"
+            />
           </pattern>
           <pattern
             id="floor-grid"
