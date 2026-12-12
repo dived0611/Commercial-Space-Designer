@@ -59,10 +59,11 @@ import {
   Trash2,
   Undo2,
   Upload,
+  Waves,
   X,
 } from "lucide-react";
 import Plan, { ItemGlyph, type Tool } from "./Plan";
-import Scene3D, { type SceneAPI } from "./Scene3D";
+import Scene3D, { ENV_PRESETS, type Environment, type SceneAPI } from "./Scene3D";
 import {
   CATALOG,
   CUSTOM_CATALOG,
@@ -360,6 +361,9 @@ export default function App() {
     [presentation, setPresentation] = useState(false),
     [walkGuideVisible, setWalkGuideVisible] = useState(false),
     [isFullscreen, setIsFullscreen] = useState(false),
+    [environment, setEnvironment] = useState<Environment>(
+      () => (localStorage.getItem("forma-environment") as Environment) ?? "day",
+    ),
     [modal, setModal] = useState<
       "projects" | "compare" | "schedule" | "help" | "elevation" | "section" | null
     >(null),
@@ -2025,6 +2029,7 @@ export default function App() {
                   presentation={presentation}
                   customItems={customCatalog}
                   customMaterials={customMaterials}
+                  environment={environment}
                 />
                 <div className="scene-top-actions">
                   <button
@@ -2114,6 +2119,24 @@ export default function App() {
                           }}
                         >
                           {WALL_VIEW_LABELS[v]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {walk === "orbit" && (
+                    <div className="scene-mode env-presets" role="group" aria-label="Environment">
+                      {(["day", "coastal", "urban"] as Environment[]).map((e) => (
+                        <button
+                          key={e}
+                          className={environment === e ? "active" : ""}
+                          title={ENV_PRESETS[e].label}
+                          onClick={() => {
+                            setEnvironment(e);
+                            localStorage.setItem("forma-environment", e);
+                          }}
+                        >
+                          {e === "day" ? <Sun size={12} /> : e === "coastal" ? <Waves size={12} /> : <Building2 size={12} />}
+                          {ENV_PRESETS[e].label}
                         </button>
                       ))}
                     </div>

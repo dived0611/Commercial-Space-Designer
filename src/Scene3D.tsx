@@ -50,6 +50,13 @@ export interface SceneAPI {
     to: [number, number, number],
   ) => { wall: boolean; entityId: string | null; distance: number }[];
 }
+export type Environment = "day" | "coastal" | "urban";
+export const ENV_PRESETS: Record<Environment, { label: string; skyTop: string; skyHorizon: string; ground: string; hemiSky: string; hemiGround: string }> = {
+  day:     { label: "Clear day", skyTop: "#6bbde8", skyHorizon: "#d4eaf5", ground: "#9aaa7a", hemiSky: "#c8e8ff", hemiGround: "#7a9460" },
+  coastal: { label: "Coastal",   skyTop: "#3fa0e0", skyHorizon: "#b8e4f7", ground: "#c8b888", hemiSky: "#a0d8f8", hemiGround: "#c0a870" },
+  urban:   { label: "Urban",     skyTop: "#7a8fa8", skyHorizon: "#b4bec8", ground: "#545658", hemiSky: "#a8b4c0", hemiGround: "#484c50" },
+};
+
 type Props = {
   /** The floor being edited (a single-floor view). */
   design: Design;
@@ -90,6 +97,7 @@ type Props = {
     price: number;
     imageDataUrl: string;
   }>;
+  environment?: Environment;
 };
 
 export default function Scene3D(props: Props) {
@@ -104,8 +112,31 @@ export default function Scene3D(props: Props) {
   useEffect(() => {
     const el = host.current!;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#e8e8df");
-    scene.fog = new THREE.Fog("#e8e8df", 45, 100);
+    scene.background = null;
+    scene.fog = new THREE.Fog("#d4eaf5", 45, 100);
+    // Sky gradient sphere — always surrounds the camera.
+    const skyUniforms = {
+      uTop:     { value: new THREE.Color("#6bbde8") },
+      uHorizon: { value: new THREE.Color("#d4eaf5") },
+    };
+    const skySphere = new THREE.Mesh(
+      new THREE.SphereGeometry(100, 24, 12),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: skyUniforms,
+        vertexShader: `
+          varying vec3 vDir;
+          void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+        `,
+        fragmentShader: `
+          uniform vec3 uTop; uniform vec3 uHorizon; varying vec3 vDir;
+          void main() { float t = smoothstep(-0.08, 0.35, vDir.y); gl_FragColor = vec4(mix(uHorizon, uTop, t), 1.0); }
+        `,
+      }),
+    );
+    skySphere.renderOrder = -1;
+    scene.add(skySphere);
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: false,
@@ -1511,9 +1542,10 @@ export default function Scene3D(props: Props) {
       templates.set(id, merged);
       return merged;
     }
+    const groundMat = new THREE.MeshStandardMaterial({ color: "#9aaa7a", roughness: 1.0 });
     const ground = new THREE.Mesh(
       geom("ground", () => new THREE.PlaneGeometry(200, 200)),
-      mat("#e0e2d7", 1),
+      groundMat,
     );
     ground.rotation.x = -Math.PI / 2;
     // Just under floor level, so garden items placed outside the building
@@ -1624,11 +1656,14 @@ export default function Scene3D(props: Props) {
         sun.intensity *= Math.min(1, Math.max(0, (sky.elevation + 1) / 9));
         hemi.intensity *= 0.15 + 0.85 * sky.day;
       } else sun.position.set(-3, 13, 4);
+      const env = ENV_PRESETS[current.current.environment ?? "day"];
       sun.color.set(sky?.sunColor ?? "#fff0d5");
-      hemi.color.set(sky?.skyColor ?? "#fff6e4");
-      hemi.groundColor.set(sky?.groundColor ?? "#9a9b87");
-      (scene.background as THREE.Color).set(sky?.background ?? "#e8e8df");
-      scene.fog!.color.set(sky?.background ?? "#e8e8df");
+      hemi.color.set(sky?.skyColor ?? env.hemiSky);
+      hemi.groundColor.set(sky?.groundColor ?? env.hemiGround);
+      skyUniforms.uTop.value.set(sky?.skyColor ?? env.skyTop);
+      skyUniforms.uHorizon.value.set(sky?.background ?? env.skyHorizon);
+      (scene.fog as THREE.Fog).color.set(sky?.background ?? env.skyHorizon);
+      groundMat.color.set(env.ground);
       // Each floor's slab is opened over the stairs of the floor below it.
       const below = current.current.below ?? [];
       shadowedLamps = 0; // the edited floor's lamps get shadows first
@@ -2467,6 +2502,7 @@ export default function Scene3D(props: Props) {
         const lift = up ? up.rise : down ? down.rise - down.height : 0;
         camera.position.y = elevation() + lift + 1.65;
       } else controls.update();
+      skySphere.position.copy(camera.position);
       renderer.render(scene, camera);
     };
     engine.current = { rebuild, select, mode };
@@ -2502,7 +2538,7 @@ export default function Scene3D(props: Props) {
   }, []);
   useEffect(() => {
     engine.current?.rebuild();
-  }, [props.design, props.elevation, props.below, props.above, props.wallView]);
+  }, [props.design, props.elevation, props.below, props.above, props.wallView, props.environment]);
   useEffect(() => {
     engine.current?.rebuild();
   }, [props.customItems]);

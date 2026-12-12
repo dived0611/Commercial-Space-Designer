@@ -3602,6 +3602,16 @@ th:last-child {
   }
 }
 
+.env-presets button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+}
+@media (max-width: 720px) {
+  .env-presets button span { display: none; }
+}
+
 /* Tower floor picker */
 .level-select {
   height: 26px;
