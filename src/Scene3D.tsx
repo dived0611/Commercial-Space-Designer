@@ -54,7 +54,7 @@ export type Environment = "day" | "coastal" | "urban";
 export const ENV_PRESETS: Record<Environment, { label: string; skyTop: string; skyHorizon: string; ground: string; hemiSky: string; hemiGround: string; flatSky?: boolean }> = {
   day:     { label: "Clear day", skyTop: "#6bbde8", skyHorizon: "#d4eaf5", ground: "#9aaa7a",  hemiSky: "#c8e8ff", hemiGround: "#7a9460" },
   coastal: { label: "Coastal",   skyTop: "#3fa0e0", skyHorizon: "#b8e4f7", ground: "#c8b888",  hemiSky: "#a0d8f8", hemiGround: "#c0a870" },
-  urban:   { label: "Urban",     skyTop: "#626870", skyHorizon: "#8a9199", ground: "#4a4c4e",  hemiSky: "#a0a8b0", hemiGround: "#404448", flatSky: true },
+  urban:   { label: "Urban",     skyTop: "#626870", skyHorizon: "#8a9199", ground: "#b0b4b8",  hemiSky: "#a0a8b0", hemiGround: "#909498", flatSky: true },
 };
 
 type Props = {
@@ -1545,8 +1545,8 @@ export default function Scene3D(props: Props) {
     const groundMat = new THREE.MeshStandardMaterial({ color: "#9aaa7a", roughness: 1.0 });
     const urbanGridMat = new THREE.ShaderMaterial({
       uniforms: {
-        uBase: { value: new THREE.Color("#4a4c4e") },
-        uLine: { value: new THREE.Color("#606468") },
+        uBase: { value: new THREE.Color("#b0b4b8") },
+        uLine: { value: new THREE.Color("#888e94") },
         uCell: { value: 4.0 },
       },
       vertexShader: `
