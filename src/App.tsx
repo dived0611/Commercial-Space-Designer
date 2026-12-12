@@ -46,6 +46,7 @@ import {
   Lightbulb,
   Link2,
   Maximize2,
+  Minimize2,
   MousePointer2,
   PencilRuler,
   Plus,
@@ -357,6 +358,8 @@ export default function App() {
       return isWallView(v) ? v : "auto";
     }),
     [presentation, setPresentation] = useState(false),
+    [walkGuideVisible, setWalkGuideVisible] = useState(false),
+    [isFullscreen, setIsFullscreen] = useState(false),
     [modal, setModal] = useState<
       "projects" | "compare" | "schedule" | "help" | "elevation" | "section" | null
     >(null),
@@ -905,6 +908,19 @@ export default function App() {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
+  }, []);
+  // Auto-dismiss the walkthrough guide banner after 3 s.
+  useEffect(() => {
+    if (walk !== "walk") { setWalkGuideVisible(false); return; }
+    setWalkGuideVisible(true);
+    const t = setTimeout(() => setWalkGuideVisible(false), 3000);
+    return () => clearTimeout(t);
+  }, [walk]);
+  // Track fullscreen state.
+  useEffect(() => {
+    const handler = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", handler);
+    return () => document.removeEventListener("fullscreenchange", handler);
   }, []);
   // Read-only diagnostics plus fixture loading allow reproducible local browser checks.
   useEffect(() => {
@@ -2012,6 +2028,16 @@ export default function App() {
                 />
                 <div className="scene-top-actions">
                   <button
+                    title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+                    onClick={() =>
+                      isFullscreen
+                        ? document.exitFullscreen()
+                        : document.documentElement.requestFullscreen()
+                    }
+                  >
+                    {isFullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+                  </button>
+                  <button
                     title="Reset camera (F)"
                     onClick={() => scene.current?.reset()}
                   >
@@ -2098,7 +2124,7 @@ export default function App() {
                       : "1.65 m eye height"}
                   </span>
                 </div>
-                {walk === "walk" && (
+                {walkGuideVisible && (
                   <div className="walk-guide">
                     <Footprints size={16} />
                     <span>

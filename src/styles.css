@@ -2186,6 +2186,13 @@ th:last-child {
   font-size: 9px;
   line-height: 1.6;
   backdrop-filter: blur(10px);
+  animation: walk-guide-life 3s ease forwards;
+}
+@keyframes walk-guide-life {
+  0%   { opacity: 0; transform: translateY(-4px); }
+  12%  { opacity: 1; transform: translateY(0); }
+  75%  { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-4px); }
 }
 .walk-guide > span {
   flex: 1;
