@@ -979,6 +979,19 @@ export default function App() {
   ];
   const sceneSettings = (
     <>
+      <div className="section-label">ENVIRONMENT</div>
+      <div className="env-preset-panel" role="group" aria-label="Environment">
+        {(["day", "coastal", "urban"] as Environment[]).map((e) => (
+          <button
+            key={e}
+            className={`env-preset-btn${environment === e ? " active" : ""}`}
+            onClick={() => { setEnvironment(e); localStorage.setItem("forma-environment", e); }}
+          >
+            {e === "day" ? <Sun size={15} /> : e === "coastal" ? <Waves size={15} /> : <Building2 size={15} />}
+            <span>{ENV_PRESETS[e].label}</span>
+          </button>
+        ))}
+      </div>
       <div className="section-label">
         ATMOSPHERE <Sun size={14} />
       </div>
@@ -2119,24 +2132,6 @@ export default function App() {
                           }}
                         >
                           {WALL_VIEW_LABELS[v]}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {walk === "orbit" && (
-                    <div className="scene-mode env-presets" role="group" aria-label="Environment">
-                      {(["day", "coastal", "urban"] as Environment[]).map((e) => (
-                        <button
-                          key={e}
-                          className={environment === e ? "active" : ""}
-                          title={ENV_PRESETS[e].label}
-                          onClick={() => {
-                            setEnvironment(e);
-                            localStorage.setItem("forma-environment", e);
-                          }}
-                        >
-                          {e === "day" ? <Sun size={12} /> : e === "coastal" ? <Waves size={12} /> : <Building2 size={12} />}
-                          {ENV_PRESETS[e].label}
                         </button>
                       ))}
                     </div>

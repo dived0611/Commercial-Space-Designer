@@ -51,10 +51,10 @@ export interface SceneAPI {
   ) => { wall: boolean; entityId: string | null; distance: number }[];
 }
 export type Environment = "day" | "coastal" | "urban";
-export const ENV_PRESETS: Record<Environment, { label: string; skyTop: string; skyHorizon: string; ground: string; hemiSky: string; hemiGround: string }> = {
-  day:     { label: "Clear day", skyTop: "#6bbde8", skyHorizon: "#d4eaf5", ground: "#9aaa7a", hemiSky: "#c8e8ff", hemiGround: "#7a9460" },
-  coastal: { label: "Coastal",   skyTop: "#3fa0e0", skyHorizon: "#b8e4f7", ground: "#c8b888", hemiSky: "#a0d8f8", hemiGround: "#c0a870" },
-  urban:   { label: "Urban",     skyTop: "#7a8fa8", skyHorizon: "#b4bec8", ground: "#545658", hemiSky: "#a8b4c0", hemiGround: "#484c50" },
+export const ENV_PRESETS: Record<Environment, { label: string; skyTop: string; skyHorizon: string; ground: string; hemiSky: string; hemiGround: string; flatSky?: boolean }> = {
+  day:     { label: "Clear day", skyTop: "#6bbde8", skyHorizon: "#d4eaf5", ground: "#9aaa7a",  hemiSky: "#c8e8ff", hemiGround: "#7a9460" },
+  coastal: { label: "Coastal",   skyTop: "#3fa0e0", skyHorizon: "#b8e4f7", ground: "#c8b888",  hemiSky: "#a0d8f8", hemiGround: "#c0a870" },
+  urban:   { label: "Urban",     skyTop: "#626870", skyHorizon: "#8a9199", ground: "#4a4c4e",  hemiSky: "#a0a8b0", hemiGround: "#404448", flatSky: true },
 };
 
 type Props = {
@@ -1543,7 +1543,32 @@ export default function Scene3D(props: Props) {
       return merged;
     }
     const groundMat = new THREE.MeshStandardMaterial({ color: "#9aaa7a", roughness: 1.0 });
-    const ground = new THREE.Mesh(
+    const urbanGridMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uBase: { value: new THREE.Color("#4a4c4e") },
+        uLine: { value: new THREE.Color("#606468") },
+        uCell: { value: 4.0 },
+      },
+      vertexShader: `
+        varying vec2 vXZ;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vXZ = wp.xz;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uBase; uniform vec3 uLine; uniform float uCell;
+        varying vec2 vXZ;
+        void main() {
+          vec2 g = abs(fract(vXZ / uCell) - 0.5);
+          float lw = 0.012;
+          float line = max(step(0.5 - lw, g.x), step(0.5 - lw, g.y));
+          gl_FragColor = vec4(mix(uBase, uLine, line * 0.7), 1.0);
+        }
+      `,
+    });
+    const ground: THREE.Mesh = new THREE.Mesh(
       geom("ground", () => new THREE.PlaneGeometry(200, 200)),
       groundMat,
     );
@@ -1660,10 +1685,18 @@ export default function Scene3D(props: Props) {
       sun.color.set(sky?.sunColor ?? "#fff0d5");
       hemi.color.set(sky?.skyColor ?? env.hemiSky);
       hemi.groundColor.set(sky?.groundColor ?? env.hemiGround);
-      skyUniforms.uTop.value.set(sky?.skyColor ?? env.skyTop);
+      // Urban uses a flat overcast sky (no gradient); others use the full gradient.
+      const skyTop = env.flatSky && !sky ? env.skyHorizon : (sky?.skyColor ?? env.skyTop);
+      skyUniforms.uTop.value.set(skyTop);
       skyUniforms.uHorizon.value.set(sky?.background ?? env.skyHorizon);
       (scene.fog as THREE.Fog).color.set(sky?.background ?? env.skyHorizon);
-      groundMat.color.set(env.ground);
+      // Urban: procedural concrete grid; others: plain colour.
+      if (env.flatSky) {
+        ground.material = urbanGridMat;
+      } else {
+        groundMat.color.set(env.ground);
+        ground.material = groundMat;
+      }
       // Each floor's slab is opened over the stairs of the floor below it.
       const below = current.current.below ?? [];
       shadowedLamps = 0; // the edited floor's lamps get shadows first
