@@ -1780,14 +1780,19 @@ export default function Scene3D(props: Props) {
           return shape;
         });
         if (!shapes.length) continue;
+        // For upper floors the slab bottom would be coplanar with the wall tops
+        // of the floor below (both at y = wall_height in world space), causing
+        // Z-fighting.  Extending the slab 1 mm downward pushes its bottom face
+        // just below those wall tops so the faces never coincide.
+        const slabExtra = upper ? 0.001 : 0;
         const geo = temporary(
           new THREE.ExtrudeGeometry(shapes, {
-            depth: FLOOR_SLAB,
+            depth: FLOOR_SLAB + slabExtra,
             bevelEnabled: false,
           }),
         );
         geo.rotateX(-Math.PI / 2);
-        geo.translate(0, -FLOOR_SLAB, 0);
+        geo.translate(0, -FLOOR_SLAB - slabExtra, 0);
         const mesh = new THREE.Mesh(geo, surface(roomFloorMaterial(d, r.id)));
         mesh.receiveShadow = true;
         // Slabs block light, so a lamp only lights its own floor.
