@@ -1984,7 +1984,7 @@ export default function App() {
                   design={design}
                   elevation={floors.elevation}
                   below={floors.below}
-                  above={showBuilding ? floors.above : undefined}
+                  above={showBuilding ? floors.above : floors.above.slice(0, 1)}
                   onPickLevel={
                     showBuilding
                       ? (id) => {
